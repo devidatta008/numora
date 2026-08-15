@@ -366,7 +366,6 @@ Now produce the JSON with "spec" and "render_instructions" keys."""
                 system_instruction=GENERATION_SYSTEM_PROMPT,
                 temperature=0.15,
                 max_output_tokens=16384,
-                thinking_config=types.ThinkingConfig(thinking_budget=8192),
             ),
         )
     except Exception as e:
