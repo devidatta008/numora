@@ -1,0 +1,156 @@
+{
+  "id": "projectile_motion",
+  "title": "Projectile Motion with Drag",
+  "domain": "mechanics",
+  "difficulty": "intermediate",
+  "short_description": "Launch a projectile and observe its parabolic trajectory, optionally with air resistance (drag), and see how launch angle, speed, and gravity affect range and height.",
+  "variables": [
+    {
+      "id": "launch_angle",
+      "symbol": "\\theta",
+      "label": "Launch angle",
+      "unit": "°",
+      "default": 45,
+      "min": 5,
+      "max": 85,
+      "step": 1,
+      "control": "slider"
+    },
+    {
+      "id": "initial_velocity",
+      "symbol": "v_0",
+      "label": "Initial velocity",
+      "unit": "m/s",
+      "default": 20,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "control": "slider"
+    },
+    {
+      "id": "gravity",
+      "symbol": "g",
+      "label": "Gravitational acceleration",
+      "unit": "m/s²",
+      "default": 9.81,
+      "min": 1,
+      "max": 25,
+      "step": 0.01,
+      "control": "slider"
+    },
+    {
+      "id": "drag_coefficient",
+      "symbol": "b",
+      "label": "Drag coefficient",
+      "unit": "kg/s",
+      "default": 0,
+      "min": 0,
+      "max": 1.0,
+      "step": 0.01,
+      "control": "slider"
+    },
+    {
+      "id": "mass",
+      "symbol": "m",
+      "label": "Mass",
+      "unit": "kg",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 10.0,
+      "step": 0.1,
+      "control": "slider"
+    }
+  ],
+  "derived_quantities": [
+    {
+      "id": "range_no_drag",
+      "symbol": "R",
+      "formula": "(initial_velocity^2 * sin(2 * launch_angle_rad)) / gravity",
+      "unit": "m",
+      "explanation": "Horizontal range without drag: R = v₀² sin(2θ) / g"
+    },
+    {
+      "id": "max_height_no_drag",
+      "symbol": "H",
+      "formula": "(initial_velocity^2 * sin(launch_angle_rad)^2) / (2 * gravity)",
+      "unit": "m",
+      "explanation": "Maximum height without drag: H = v₀² sin²(θ) / 2g"
+    },
+    {
+      "id": "time_of_flight_no_drag",
+      "symbol": "T",
+      "formula": "(2 * initial_velocity * sin(launch_angle_rad)) / gravity",
+      "unit": "s",
+      "explanation": "Total time of flight without drag: T = 2v₀ sin(θ) / g"
+    }
+  ],
+  "governing_equations": [
+    {
+      "name": "Horizontal motion (no drag)",
+      "latex": "x(t) = v_0 \\cos(\\theta) \\cdot t"
+    },
+    {
+      "name": "Vertical motion (no drag)",
+      "latex": "y(t) = v_0 \\sin(\\theta) \\cdot t - \\frac{1}{2}g t^2"
+    },
+    {
+      "name": "Drag force",
+      "latex": "\\vec{F}_{drag} = -b \\vec{v}"
+    },
+    {
+      "name": "Equations of motion with drag",
+      "latex": "m\\ddot{x} = -b\\dot{x}, \\quad m\\ddot{y} = -mg - b\\dot{y}"
+    }
+  ],
+  "render": {
+    "type": "canvas_2d",
+    "scene": "projectile_motion_scene",
+    "layers": [
+      { "element": "ground" },
+      { "element": "trajectory_trail", "bind": ["launch_angle", "initial_velocity", "gravity", "drag_coefficient", "mass"] },
+      { "element": "projectile", "bind": ["launch_angle", "initial_velocity", "gravity", "drag_coefficient", "mass"] },
+      { "element": "velocity_vector", "bind": ["launch_angle", "initial_velocity"] },
+      { "element": "range_marker", "bind": ["launch_angle", "initial_velocity", "gravity"] }
+    ]
+  },
+  "simulation": {
+    "type": "integrated",
+    "time_dependent": true,
+    "update_fn_ref": "projectile.integrate"
+  },
+  "controls": ["launch_angle", "initial_velocity", "gravity", "drag_coefficient", "mass"],
+  "narration": [
+    "A projectile is launched at an angle θ with initial velocity v₀.",
+    "Without drag, the path is a perfect parabola — determined entirely by v₀, θ, and g.",
+    "The optimal launch angle for maximum range (without drag) is 45°. Try it!",
+    "Now increase the drag coefficient b. The trajectory becomes asymmetric — the projectile falls steeper than it rose.",
+    "With drag, the optimal angle shifts below 45°. Can you find it?"
+  ],
+  "predict_observe_explain": [
+    {
+      "question": "Without drag, which launch angle gives the maximum range?",
+      "options": ["30°", "45°", "60°"],
+      "correct": 1,
+      "explanation": "Range R = v₀² sin(2θ)/g is maximized when sin(2θ) = 1, i.e. θ = 45°."
+    },
+    {
+      "question": "If you double the initial velocity (no drag), the range:",
+      "options": ["Doubles", "Quadruples", "Stays the same"],
+      "correct": 1,
+      "explanation": "R = v₀² sin(2θ)/g — range is proportional to v₀², so doubling v₀ quadruples R."
+    }
+  ],
+  "validation": {
+    "conserved_quantities": ["total_energy_no_drag"],
+    "dimensional_checks": [
+      { "expression": "(initial_velocity^2 * sin(2 * launch_angle)) / gravity", "expected_unit": "length" },
+      { "expression": "(2 * initial_velocity * sin(launch_angle)) / gravity", "expected_unit": "time" }
+    ],
+    "sanity_ranges": [
+      { "variable": "range_no_drag", "min": 0, "max": 2000 },
+      { "variable": "max_height_no_drag", "min": 0, "max": 1000 },
+      { "variable": "time_of_flight_no_drag", "min": 0, "max": 100 }
+    ]
+  },
+  "tags": ["mechanics", "projectile", "kinematics", "drag", "parabola", "trajectory", "gravity"]
+}

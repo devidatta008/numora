@@ -1,0 +1,34 @@
+# ─── Secrets & Environment ───
+.env
+.env.*
+!.env.example
+
+# ─── Database ───
+*.db
+*.sqlite
+*.sqlite3
+
+# ─── Python ───
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+venv/
+.venv/
+
+# ─── Node.js ───
+node_modules/
+dist/
+dist-ssr/
+
+# ─── IDE & OS ───
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*.swo
+*~
+
+# ─── Logs ───
+*.log
+logs/

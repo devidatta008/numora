@@ -1,0 +1,655 @@
+/**
+ * Numora — SimulationPlayer
+ *
+ * The shared simulation player shell per §7.3. Every concept — however it was
+ * produced — renders inside this same component.
+ *
+ * Responsibilities:
+ *  - Reads a ConceptSpec and auto-generates controls from variables[]
+ *  - Computes derived_quantities on parameter change
+ *  - Displays governing_equations with KaTeX
+ *  - Surfaces narration[] as progressive captions
+ *  - Contains the renderer viewport (Canvas2D or Plot)
+ *  - Play/pause/step/speed controls (wired in Phase 2 for time-dependent sims)
+ */
+
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import katex from 'katex';
+import type { ConceptSpec, FrameDescription, PlotFrame, SceneModule, PlotSceneModule, Scene3DModule } from '../types/conceptSpec';
+import Canvas2DRenderer from './renderers/Canvas2DRenderer';
+import PlotRenderer from './renderers/PlotRenderer';
+import WebGL3DRenderer from './renderers/WebGL3DRenderer';
+import SliderControl from './controls/SliderControl';
+import DropdownControl from './controls/DropdownControl';
+
+import FormulaPanel from './FormulaPanel';
+import { evaluate as evaluateFormula } from '../engine/formulaEvaluator';
+
+// ─── Scene Registry ───────────────────────────────────────────────────────────
+
+// Scene modules register themselves here. In Phase 1, hand-written scenes will
+// be added via registerScene(). In Phase 4+, generated scenes can be dynamically
+// registered after validation.
+
+const sceneRegistry: Record<string, SceneModule> = {};
+const plotSceneRegistry: Record<string, PlotSceneModule> = {};
+const scene3DRegistry: Record<string, Scene3DModule> = {};
+const derivedFnRegistry: Record<string, (params: Record<string, number | string>) => Record<string, number | string>> = {};
+
+export function registerScene(name: string, module: SceneModule): void {
+  sceneRegistry[name] = module;
+}
+
+export function registerPlotScene(name: string, module: PlotSceneModule): void {
+  plotSceneRegistry[name] = module;
+}
+
+export function registerScene3D(name: string, module: Scene3DModule): void {
+  scene3DRegistry[name] = module;
+}
+
+export function registerDerivedFn(name: string, fn: (params: Record<string, number | string>) => Record<string, number | string>): void {
+  derivedFnRegistry[name] = fn;
+}
+
+// ─── Props ────────────────────────────────────────────────────────────────────
+
+interface SimulationPlayerProps {
+  spec: ConceptSpec;
+  initialParams?: Record<string, number | string>;
+  width?: number;
+  height?: number;
+}
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
+export default function SimulationPlayer({
+  spec,
+  initialParams = {},
+  width = 800,
+  height = 500,
+}: SimulationPlayerProps) {
+  // ── State ────────────────────────────────────────────────────────────────
+  // Initialize parameters based on ConceptSpec defaults merged with initialParams
+  const [params, setParams] = useState<Record<string, number | string>>(() => {
+    const p: Record<string, number | string> = {};
+    for (const v of spec.variables) {
+      p[v.id] = initialParams[v.id] !== undefined ? initialParams[v.id] : v.default;
+    }
+    return p;
+  });
+
+  // Re-sync params if spec or initialParams changes
+  useEffect(() => {
+    setParams(() => {
+      const p: Record<string, number | string> = {};
+      for (const v of spec.variables) {
+        p[v.id] = initialParams[v.id] !== undefined ? initialParams[v.id] : v.default;
+      }
+      return p;
+    });
+    setSimTime(0);
+    setIsPlaying(false);
+    setNarrationIndex(0);
+    setInteractionCount(0);
+  }, [spec, initialParams]);
+
+  // ── Simulation Time State (Phase 2 will wire these) ──────────────────────
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [simTime, setSimTime] = useState(0);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const animFrameRef = useRef<number>(0);
+  const lastTimestampRef = useRef<number>(0);
+
+  // ── Narration State ──────────────────────────────────────────────────────
+  const [narrationIndex, setNarrationIndex] = useState(0);
+  const [interactionCount, setInteractionCount] = useState(0);
+
+  // Advance narration after interactions
+  useEffect(() => {
+    if (interactionCount > 0 && narrationIndex < spec.narration.length - 1) {
+      // Advance every 2 interactions
+      if (interactionCount % 2 === 0) {
+        setNarrationIndex((prev) => Math.min(prev + 1, spec.narration.length - 1));
+      }
+    }
+  }, [interactionCount, narrationIndex, spec.narration.length]);
+
+  // ── Conserved Quantities Tracking (Point 8) ──────────────────────────────
+  // Track baseline values at t≈0 and current values, detect drift
+  type ConservationStatus = 'conserved' | 'drifting' | 'unknown';
+  const [conservationStatus, setConservationStatus] = useState<ConservationStatus>('unknown');
+  const [conservationDetails, setConservationDetails] = useState<Record<string, { initial: number; current: number; drift: number }>>({});
+  const baselineConservedRef = useRef<Record<string, number>>({});
+  const baselineCapturedRef = useRef<boolean>(false);
+
+  // Evaluate a conserved quantity ID against derivedValues
+  const evaluateConservedQty = useCallback((qtyId: string, computedDerived: Record<string, string>): number => {
+    // Try from derived values map first
+    const raw = computedDerived[qtyId];
+    if (raw !== undefined && raw !== '—') {
+      const n = parseFloat(raw);
+      if (Number.isFinite(n)) return n;
+    }
+    // Try to evaluate directly from the formula if declared in derived_quantities
+    const dq = spec.derived_quantities?.find(d => d.id === qtyId);
+    if (dq?.formula) {
+      try {
+        const numericParams: Record<string, number> = {};
+        for (const [k, v] of Object.entries(params)) numericParams[k] = Number(v);
+        const val = evaluateFormula(dq.formula, numericParams);
+        if (Number.isFinite(val)) return val;
+      } catch { /* ignore */ }
+    }
+    return NaN;
+  }, [spec.derived_quantities, params]);
+
+  useEffect(() => {
+    const conservedIds = spec.validation?.conserved_quantities ?? [];
+    if (conservedIds.length === 0 || !spec.simulation.time_dependent) {
+      setConservationStatus('unknown');
+      return;
+    }
+
+    // Build current derived values map
+    let computedDerived: Record<string, string> = {};
+    let computed: Record<string, string | number> = {};
+    for (const fn of Object.values(derivedFnRegistry)) {
+      try { computed = { ...computed, ...fn(params) }; } catch { /* ignore */ }
+    }
+    for (const dq of spec.derived_quantities ?? []) {
+      if (computed[dq.id] !== undefined) {
+        computedDerived[dq.id] = String(computed[dq.id]);
+      } else if (dq.formula) {
+        try {
+          const np: Record<string, number> = {};
+          for (const [k, v] of Object.entries(params)) np[k] = Number(v);
+          const val = evaluateFormula(dq.formula, np);
+          computedDerived[dq.id] = Number.isFinite(val) ? val.toFixed(6) : '—';
+        } catch { computedDerived[dq.id] = '—'; }
+      }
+    }
+
+    // Capture baseline at t=0 or when params change (reset)
+    if (!baselineCapturedRef.current || simTime < 0.1) {
+      const newBaseline: Record<string, number> = {};
+      let allValid = true;
+      for (const id of conservedIds) {
+        const val = evaluateConservedQty(id, computedDerived);
+        if (!Number.isFinite(val)) { allValid = false; break; }
+        newBaseline[id] = val;
+      }
+      if (allValid && simTime < 0.5) {
+        baselineConservedRef.current = newBaseline;
+        baselineCapturedRef.current = true;
+        setConservationStatus('conserved');
+        setConservationDetails({});
+      }
+      return;
+    }
+
+    // Compare current values to baseline — allow 5% relative drift
+    const details: Record<string, { initial: number; current: number; drift: number }> = {};
+    let hasDrift = false;
+    const DRIFT_THRESHOLD = 0.05; // 5%
+
+    for (const id of conservedIds) {
+      const initial = baselineConservedRef.current[id];
+      const current = evaluateConservedQty(id, computedDerived);
+      if (!Number.isFinite(initial) || !Number.isFinite(current)) continue;
+      const driftFraction = Math.abs(initial) < 1e-10
+        ? Math.abs(current - initial)
+        : Math.abs((current - initial) / initial);
+      details[id] = { initial, current, drift: driftFraction * 100 };
+      if (driftFraction > DRIFT_THRESHOLD) hasDrift = true;
+    }
+
+    setConservationDetails(details);
+    setConservationStatus(hasDrift ? 'drifting' : 'conserved');
+  }, [simTime, params, spec.validation, spec.simulation.time_dependent, spec.derived_quantities, evaluateConservedQty]);
+
+  // Reset baseline when params change
+  useEffect(() => {
+    baselineCapturedRef.current = false;
+    setConservationStatus('unknown');
+    setConservationDetails({});
+  }, [params]);
+
+  // ── Viewport Zoom & Fullscreen ───────────────────────────────────────
+  const [zoomLevel, setZoomLevel] = useState(1.0); // 1.0 = 100%
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const ZOOM_STEP = 0.1;
+  const ZOOM_MIN  = 0.5;
+  const ZOOM_MAX  = 2.0;
+
+  const handleZoomIn  = useCallback(() => setZoomLevel(z => Math.min(+(z + ZOOM_STEP).toFixed(1), ZOOM_MAX)), []);
+  const handleZoomOut = useCallback(() => setZoomLevel(z => Math.max(+(z - ZOOM_STEP).toFixed(1), ZOOM_MIN)), []);
+  const handleZoomReset = useCallback(() => setZoomLevel(1.0), []);
+
+  const handleFullscreen = useCallback(async () => {
+    const el = viewportRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      try { await el.requestFullscreen(); } catch { /* ignore */ }
+    } else {
+      try { await document.exitFullscreen(); } catch { /* ignore */ }
+    }
+  }, []);
+
+  // Sync fullscreen state from the browser
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  // Pinch-to-zoom / scroll-to-zoom
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault(); // Prevent page scroll when zooming
+
+      // Adjust sensitivity for trackpad vs mouse wheel
+      const sensitivity = e.ctrlKey ? 0.01 : 0.002; 
+      const delta = -e.deltaY * sensitivity;
+
+      setZoomLevel((z) => {
+        const newZ = z + delta;
+        return Math.min(Math.max(newZ, ZOOM_MIN), ZOOM_MAX);
+      });
+    };
+
+    // passive: false is required to preventDefault
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, []);
+
+  // ── Responsive Canvas Sizing ─────────────────────────────────────────────
+  const [canvasSize, setCanvasSize] = useState({ width, height });
+  
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setCanvasSize({
+          width: entry.contentRect.width,
+          height: entry.contentRect.height
+        });
+      }
+    });
+    
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // ── Pan (Drag) State ─────────────────────────────────────────────────────
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const isDragging = useRef(false);
+  const lastPanPoint = useRef({ x: 0, y: 0 });
+
+  const handlePointerDown = useCallback((e: React.PointerEvent) => {
+    // Only left click
+    if (e.button !== 0) return;
+    // Don't drag if clicking buttons
+    if ((e.target as HTMLElement).closest('.numora-viewport-toolbar')) return;
+
+    isDragging.current = true;
+    lastPanPoint.current = { x: e.clientX, y: e.clientY };
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+  }, []);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent) => {
+    if (!isDragging.current) return;
+    
+    const dx = e.clientX - lastPanPoint.current.x;
+    const dy = e.clientY - lastPanPoint.current.y;
+    lastPanPoint.current = { x: e.clientX, y: e.clientY };
+    
+    setPan(p => ({ x: p.x + dx, y: p.y + dy }));
+  }, []);
+
+  const handlePointerUp = useCallback((e: React.PointerEvent) => {
+    isDragging.current = false;
+    (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+  }, []);
+
+
+
+  // ── Handlers ─────────────────────────────────────────────────────────────
+  const handleSliderChange = useCallback((id: string, value: number) => {
+    setParams((prev) => ({ ...prev, [id]: value }));
+    setInteractionCount((c) => c + 1);
+  }, []);
+
+  const handleDropdownChange = useCallback((id: string, value: string) => {
+    setParams((prev) => ({ ...prev, [id]: value }));
+    setInteractionCount((c) => c + 1);
+  }, []);
+
+  const handlePlay = useCallback(() => setIsPlaying(true), []);
+  const handlePause = useCallback(() => setIsPlaying(false), []);
+  const handleReset = useCallback(() => {
+    setIsPlaying(false);
+    setSimTime(0);
+  }, []);
+
+  const handleStep = useCallback(() => {
+    setIsPlaying(false);
+    setSimTime((prev) => prev + 0.1 * playbackSpeed);
+  }, [playbackSpeed]);
+
+  // ── Animation Loop (Phase 2 — time-dependent sims) ──────────────────────
+  useEffect(() => {
+    if (!isPlaying || !spec.simulation.time_dependent) return;
+
+    const tick = (timestamp: number) => {
+      if (lastTimestampRef.current === 0) {
+        lastTimestampRef.current = timestamp;
+      }
+      const dt = ((timestamp - lastTimestampRef.current) / 1000) * playbackSpeed;
+      lastTimestampRef.current = timestamp;
+      setSimTime((prev) => prev + dt);
+      animFrameRef.current = requestAnimationFrame(tick);
+    };
+
+    lastTimestampRef.current = 0;
+    animFrameRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (animFrameRef.current) {
+        cancelAnimationFrame(animFrameRef.current);
+      }
+    };
+  }, [isPlaying, playbackSpeed, spec.simulation.time_dependent]);
+
+  // ── Compute Frame ────────────────────────────────────────────────────────
+  const currentFrame = useMemo((): FrameDescription | null => {
+    if (spec.render.type !== 'canvas_2d') return null;
+    const scene = sceneRegistry[spec.render.scene];
+    if (!scene) return null;
+    return scene.computeFrame(params, spec.simulation.time_dependent ? simTime : 0, spec);
+  }, [params, simTime, spec, spec.render.scene, spec.render.type, spec.simulation.time_dependent]);
+
+  const currentPlotFrame = useMemo((): PlotFrame | null => {
+    if (spec.render.type !== 'plot') return null;
+    const scene = plotSceneRegistry[spec.render.scene];
+    if (!scene) return null;
+    return scene.computePlot(params, spec.simulation.time_dependent ? simTime : 0, spec);
+  }, [params, simTime, spec, spec.render.scene, spec.render.type, spec.simulation.time_dependent]);
+
+  const current3DFrame = useMemo(() => {
+    if (spec.render.type !== 'webgl3d' && (spec.render.type as string) !== 'webgl_3d') return null;
+    const scene = scene3DRegistry[spec.render.scene];
+    if (!scene) return null;
+    return scene.computeFrame(params, spec.simulation.time_dependent ? simTime : 0);
+  }, [params, simTime, spec.render.scene, spec.render.type, spec.simulation.time_dependent]);
+
+  // ── Derived Quantities ───────────────────────────────────────────────────
+  const derivedValues = useMemo(() => {
+    if (!spec.derived_quantities) return {};
+    let computed: Record<string, string | number> = {};
+    
+    // Evaluate via registered function if provided
+    for (const fn of Object.values(derivedFnRegistry)) {
+      try {
+        const res = fn(params);
+        computed = { ...computed, ...res };
+      } catch (e) {
+        // ignore errors from mismatching functions
+      }
+    }
+
+    const result: Record<string, string> = {};
+    for (const dq of spec.derived_quantities) {
+      if (computed[dq.id] !== undefined) {
+        result[dq.id] = String(computed[dq.id]);
+      } else if (dq.formula) {
+        // Fallback: evaluate the formula string using the safe evaluator
+        try {
+          const numericParams: Record<string, number> = {};
+          for (const [k, v] of Object.entries(params)) {
+            numericParams[k] = Number(v);
+          }
+          const val = evaluateFormula(dq.formula, numericParams);
+          if (Number.isFinite(val)) {
+            result[dq.id] = val.toFixed(4);
+          } else {
+            result[dq.id] = '—';
+          }
+        } catch {
+          result[dq.id] = '—';
+        }
+      } else {
+        result[dq.id] = '—';
+      }
+    }
+    return result;
+  }, [spec.derived_quantities, params]);
+
+  // ── Render ───────────────────────────────────────────────────────────────
+  const controlVariables = spec.controls
+    .map((id) => spec.variables.find((v) => v.id === id))
+    .filter(Boolean);
+
+  const is3D = spec.render.type === 'webgl3d' || (spec.render.type as string) === 'webgl_3d';
+
+  const hasScene = spec.render.type === 'canvas_2d'
+    ? !!sceneRegistry[spec.render.scene]
+    : spec.render.type === 'plot'
+    ? !!plotSceneRegistry[spec.render.scene]
+    : is3D
+    ? !!scene3DRegistry[spec.render.scene]
+    : false;
+
+  return (
+    <div className="numora-player" id={`player-${spec.id}`}>
+      {/* ── Header ──────────────────────────────────────────────────────── */}
+      <div className="numora-player-header">
+        <div className="numora-player-title-block">
+          <h1 className="numora-player-title">{spec.title}</h1>
+          <span className={`numora-player-badge numora-badge-${spec.difficulty}`}>
+            {spec.difficulty}
+          </span>
+          <span className="numora-player-domain">{spec.domain.replace(/_/g, ' ')}</span>
+        </div>
+        <p className="numora-player-description">{spec.short_description}</p>
+      </div>
+
+      {/* ── Viewport ────────────────────────────────────────────────────── */}
+      <div
+        ref={viewportRef}
+        className={`numora-player-viewport${isFullscreen ? ' numora-viewport-fullscreen' : ''}`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        style={{ cursor: isDragging.current ? 'grabbing' : 'grab', touchAction: 'none' }}
+      >
+        {/* ── Viewport Toolbar ───────────────────────────────────────── */}
+        {hasScene && (
+          <div className="numora-viewport-toolbar">
+            <button
+              className="numora-vp-btn"
+              onClick={handleZoomOut}
+              disabled={zoomLevel <= ZOOM_MIN}
+              title="Zoom out"
+              id="btn-zoom-out"
+            >−</button>
+            <button
+              className="numora-vp-btn numora-vp-zoom-reset"
+              onClick={() => { handleZoomReset(); setPan({x:0, y:0}); }}
+              title="Reset zoom & pan"
+              id="btn-zoom-reset"
+            >{Math.round(zoomLevel * 100)}%</button>
+            <button
+              className="numora-vp-btn"
+              onClick={handleZoomIn}
+              disabled={zoomLevel >= ZOOM_MAX}
+              title="Zoom in"
+              id="btn-zoom-in"
+            >+</button>
+            <div className="numora-vp-divider" />
+            <button
+              className="numora-vp-btn numora-vp-fullscreen"
+              onClick={handleFullscreen}
+              title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              id="btn-fullscreen"
+            >
+              {isFullscreen ? (
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M8 3v3a2 2 0 0 1-2 2H3" /><path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+                  <path d="M3 16h3a2 2 0 0 1 2 2v3" /><path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+                </svg>
+              ) : (
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
+                  <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* ── Renderer ───────────────────────────────────────────────── */}
+        <div className="numora-viewport-inner">
+          {!hasScene ? (
+            <div className="numora-player-no-scene">
+              <div className="numora-no-scene-icon">🔬</div>
+              <p>Scene module <code>{spec.render.scene}</code> not yet registered.</p>
+              <p className="numora-no-scene-hint">Scene modules will be added in Phase 1.</p>
+            </div>
+          ) : spec.render.type === 'canvas_2d' ? (
+            <Canvas2DRenderer frame={currentFrame} width={canvasSize.width} height={canvasSize.height} zoom={zoomLevel} pan={pan} />
+          ) : spec.render.type === 'plot' ? (
+            <PlotRenderer plotFrame={currentPlotFrame} width={canvasSize.width} height={canvasSize.height} zoom={zoomLevel} pan={pan} />
+          ) : is3D ? (
+            <WebGL3DRenderer frame={current3DFrame} width={canvasSize.width} height={canvasSize.height} />
+          ) : (
+            <div className="numora-player-no-scene">
+              <p>Renderer type <code>{spec.render.type}</code> not yet implemented.</p>
+            </div>
+          )}
+        </div>
+
+        {/* ── Conservation Badge ─────────────────────────────────────── */}
+        {(spec.validation?.conserved_quantities?.length ?? 0) > 0 && spec.simulation.time_dependent && conservationStatus !== 'unknown' && (
+          <div
+            className={`numora-conservation-badge numora-conservation-${conservationStatus}`}
+            title={Object.entries(conservationDetails)
+              .map(([id, d]) => `${id}: Δ${d.drift.toFixed(2)}% (init=${d.initial.toFixed(3)}, now=${d.current.toFixed(3)})`)
+              .join('\n') || 'Tracking conserved quantities...'}
+          >
+            {conservationStatus === 'conserved' ? '✓ Conserved' : '⚠ Drifting'}
+          </div>
+        )}
+      </div>
+
+      {/* ── Playback Controls (for time-dependent sims) ─────────────────── */}
+      {spec.simulation.time_dependent && (
+        <div className="numora-player-playback">
+          <button
+            className="numora-btn numora-btn-play"
+            onClick={isPlaying ? handlePause : handlePlay}
+            id="btn-play-pause"
+          >
+            {isPlaying ? '⏸ Pause' : '▶ Play'}
+          </button>
+          <button className="numora-btn" onClick={handleStep} id="btn-step">
+            ⏭ Step
+          </button>
+          <button className="numora-btn numora-btn-reset" onClick={handleReset} id="btn-reset">
+            ⏮ Reset
+          </button>
+          <div className="numora-speed-control">
+            <label htmlFor="speed-slider">Speed:</label>
+            <input
+              id="speed-slider"
+              type="range"
+              min={0.1}
+              max={5}
+              step={0.1}
+              value={playbackSpeed}
+              onChange={(e) => setPlaybackSpeed(parseFloat(e.target.value))}
+              className="numora-slider-input numora-speed-slider"
+            />
+            <span className="numora-speed-label">{playbackSpeed.toFixed(1)}×</span>
+          </div>
+          <span className="numora-time-display">t = {simTime.toFixed(2)}s</span>
+        </div>
+      )}
+
+      {/* ── Parameter Controls ──────────────────────────────────────────── */}
+      <div className="numora-player-controls">
+        {controlVariables.map((variable) => {
+          if (!variable) return null;
+          if (variable.control === 'slider') {
+            return (
+              <SliderControl
+                key={variable.id}
+                variable={variable}
+                value={params[variable.id] as number}
+                onChange={handleSliderChange}
+              />
+            );
+          }
+          if (variable.control === 'dropdown') {
+            return (
+              <DropdownControl
+                key={variable.id}
+                variable={variable}
+                value={params[variable.id] as string}
+                onChange={handleDropdownChange}
+              />
+            );
+          }
+          return null;
+        })}
+      </div>
+
+      {/* ── Derived Quantities (Formula Panel) ─────────────────────────── */}
+      <FormulaPanel spec={spec} derivedValues={derivedValues} />
+
+      {/* ── Governing Equations ─────────────────────────────────────────── */}
+      <div className="numora-player-equations">
+        <h3 className="numora-section-title">Governing Equations</h3>
+        <div className="numora-equations-list">
+          {spec.governing_equations.map((eq, i) => (
+            <div key={i} className="numora-equation-item">
+              <span className="numora-equation-name">{eq.name}</span>
+              <span
+                className="numora-equation-latex"
+                dangerouslySetInnerHTML={{
+                  __html: katex.renderToString(eq.latex, {
+                    throwOnError: false,
+                    displayMode: true,
+                  }),
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Narration ───────────────────────────────────────────────────── */}
+      {spec.narration.length > 0 && (
+        <div className="numora-player-narration">
+          <p className="numora-narration-text">{spec.narration[narrationIndex]}</p>
+          <div className="numora-narration-dots">
+            {spec.narration.map((_, i) => (
+              <span
+                key={i}
+                className={`numora-narration-dot ${i === narrationIndex ? 'active' : ''} ${i < narrationIndex ? 'past' : ''}`}
+                onClick={() => setNarrationIndex(i)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

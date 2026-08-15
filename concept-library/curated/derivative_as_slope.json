@@ -1,0 +1,106 @@
+{
+  "id": "derivative_as_slope",
+  "title": "The Derivative as Instantaneous Slope",
+  "domain": "math_calculus",
+  "difficulty": "beginner",
+  "short_description": "Visualize how the secant line converges to the tangent line as the step size h approaches zero, revealing the derivative as the instantaneous rate of change.",
+  "variables": [
+    {
+      "id": "x0",
+      "symbol": "x_0",
+      "label": "Point of interest",
+      "default": 1,
+      "min": -5,
+      "max": 5,
+      "step": 0.1,
+      "control": "slider"
+    },
+    {
+      "id": "h",
+      "symbol": "h",
+      "label": "Secant step size",
+      "default": 1.0,
+      "min": 0.001,
+      "max": 2.0,
+      "step": 0.001,
+      "control": "slider"
+    },
+    {
+      "id": "function_choice",
+      "label": "Function",
+      "default": "x^2",
+      "control": "dropdown",
+      "options": ["x^2", "sin(x)", "e^x", "1/x"]
+    }
+  ],
+  "derived_quantities": [
+    {
+      "id": "secant_slope",
+      "symbol": "m_{sec}",
+      "formula": "(f(x0 + h) - f(x0)) / h",
+      "unit": "",
+      "explanation": "The slope of the secant line through (x₀, f(x₀)) and (x₀+h, f(x₀+h))."
+    },
+    {
+      "id": "derivative_value",
+      "symbol": "f'(x_0)",
+      "formula": "f'(x0)",
+      "unit": "",
+      "explanation": "The exact derivative at x₀ — the limit the secant slope converges to."
+    }
+  ],
+  "governing_equations": [
+    {
+      "name": "Secant slope",
+      "latex": "m_{sec} = \\frac{f(x_0+h)-f(x_0)}{h}"
+    },
+    {
+      "name": "Derivative (limit)",
+      "latex": "f'(x_0) = \\lim_{h\\to 0} \\frac{f(x_0+h)-f(x_0)}{h}"
+    }
+  ],
+  "render": {
+    "type": "plot",
+    "scene": "function_secant_tangent_scene",
+    "layers": [
+      { "element": "function_curve", "bind": ["function_choice"] },
+      { "element": "secant_line", "bind": ["x0", "h"] },
+      { "element": "tangent_line_ghost", "bind": ["x0"] }
+    ]
+  },
+  "simulation": {
+    "type": "analytic",
+    "time_dependent": false,
+    "update_fn_ref": "calc.secantSlope"
+  },
+  "controls": ["function_choice", "x0", "h"],
+  "narration": [
+    "The blue curve is the function f(x). Pick one from the dropdown to explore.",
+    "The orange line is a secant — it connects two points on the curve separated by a step h.",
+    "As h shrinks toward zero, the secant line (orange) rotates to meet the tangent line (dashed green).",
+    "Watch the slope value converge — that limit is the derivative f'(x₀).",
+    "Try changing x₀ to see how the derivative varies across the function."
+  ],
+  "predict_observe_explain": [
+    {
+      "question": "For f(x) = x², what is the derivative at x₀ = 3?",
+      "options": ["3", "6", "9"],
+      "correct": 1,
+      "explanation": "f'(x) = 2x, so f'(3) = 6. Watch the secant slope converge to 6 as you shrink h."
+    },
+    {
+      "question": "As h → 0 for sin(x) at x₀ = 0, the secant slope approaches:",
+      "options": ["0", "1", "-1"],
+      "correct": 1,
+      "explanation": "The derivative of sin(x) is cos(x), and cos(0) = 1."
+    }
+  ],
+  "validation": {
+    "conserved_quantities": [],
+    "dimensional_checks": [],
+    "sanity_ranges": [
+      { "variable": "secant_slope", "min": -1000, "max": 1000 }
+    ]
+  },
+  "tags": ["calculus", "derivative", "slope", "tangent line", "secant line", "limit", "rate of change"]
+}

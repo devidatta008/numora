@@ -1,0 +1,378 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://numora.dev/schemas/conceptSpec.schema.json",
+  "title": "Numora Concept Spec",
+  "description": "Schema for a single teachable physics or math concept in Numora. Every concept — curated or AI-generated — must conform to this contract.",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "domain",
+    "difficulty",
+    "short_description",
+    "variables",
+    "governing_equations",
+    "render",
+    "simulation",
+    "controls",
+    "narration",
+    "tags"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Unique slug identifier for the concept."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable title of the concept."
+    },
+    "domain": {
+      "type": "string",
+      "enum": [
+        "mechanics",
+        "waves_and_optics",
+        "electromagnetism",
+        "thermodynamics",
+        "quantum",
+        "fluid_dynamics",
+        "math_calculus",
+        "math_linear_algebra",
+        "math_probability_stats",
+        "math_geometry"
+      ],
+      "description": "Taxonomy domain from §5.2, used for routing to renderer families and classification."
+    },
+    "difficulty": {
+      "type": "string",
+      "enum": ["beginner", "intermediate", "advanced"],
+      "description": "Difficulty tier controlling UI detail level."
+    },
+    "short_description": {
+      "type": "string",
+      "minLength": 1,
+      "description": "One-line summary of the concept for cards and search results."
+    },
+    "variables": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/Variable" },
+      "description": "User-controllable parameters that drive the simulation."
+    },
+    "derived_quantities": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/DerivedQuantity" },
+      "description": "Values computed from the variables and governing equations."
+    },
+    "governing_equations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/GoverningEquation" },
+      "description": "The mathematical/physical laws underlying this concept."
+    },
+    "render": {
+      "$ref": "#/definitions/RenderConfig",
+      "description": "How this concept should be visually rendered."
+    },
+    "simulation": {
+      "$ref": "#/definitions/SimulationConfig",
+      "description": "How the simulation is computed (analytic vs. time-integrated)."
+    },
+    "controls": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Ordered list of variable IDs to expose as UI controls."
+    },
+    "narration": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Sequenced pedagogical narration lines, revealed progressively as the user interacts."
+    },
+    "predict_observe_explain": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/POEQuestion" },
+      "description": "Predict-Observe-Explain quiz questions for active learning."
+    },
+    "validation": {
+      "$ref": "#/definitions/ValidationConfig",
+      "description": "Correctness checks applied to this concept's outputs."
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Freeform tags for search and classification."
+    },
+    "render_instructions": {
+      "$ref": "#/definitions/RenderInstructions",
+      "description": "Structured rendering directives for AI-generated concepts. When present, the generic scene engine interprets these to produce physics-correct visualizations."
+    }
+  },
+  "definitions": {
+    "Variable": {
+      "type": "object",
+      "required": ["id", "label", "default", "control"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Unique variable identifier, used in formulas and bindings."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "LaTeX symbol for display (e.g. '\\\\lambda')."
+        },
+        "label": {
+          "type": "string",
+          "description": "Human-readable label for the control."
+        },
+        "unit": {
+          "type": "string",
+          "description": "Physical unit (e.g. 'nm', 'm/s', 'rad')."
+        },
+        "default": {
+          "oneOf": [
+            { "type": "number" },
+            { "type": "string" }
+          ],
+          "description": "Default value for the variable."
+        },
+        "min": {
+          "type": "number",
+          "description": "Minimum allowed value (for numeric variables)."
+        },
+        "max": {
+          "type": "number",
+          "description": "Maximum allowed value (for numeric variables)."
+        },
+        "step": {
+          "type": "number",
+          "description": "Step size for the slider (optional)."
+        },
+        "control": {
+          "type": "string",
+          "enum": ["slider", "dropdown", "toggle", "number_input"],
+          "description": "UI control type."
+        },
+        "options": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Options for dropdown controls."
+        }
+      }
+    },
+    "DerivedQuantity": {
+      "type": "object",
+      "required": ["id", "formula"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "symbol": {
+          "type": "string",
+          "description": "LaTeX symbol for display."
+        },
+        "formula": {
+          "type": "string",
+          "description": "Expression using variable IDs to compute this quantity."
+        },
+        "unit": {
+          "type": "string"
+        },
+        "explanation": {
+          "type": "string",
+          "description": "Pedagogical explanation of this derived quantity."
+        }
+      }
+    },
+    "GoverningEquation": {
+      "type": "object",
+      "required": ["name", "latex"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the equation/law."
+        },
+        "latex": {
+          "type": "string",
+          "description": "LaTeX representation of the equation."
+        }
+      }
+    },
+    "RenderConfig": {
+      "type": "object",
+      "required": ["type", "scene", "layers"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["canvas_2d", "webgl_3d", "plot"],
+          "description": "Rendering engine to use."
+        },
+        "scene": {
+          "type": "string",
+          "description": "Identifier for the registered scene module (e.g. 'ydse_scene')."
+        },
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/RenderLayer" },
+          "description": "Visual layers composited in order."
+        }
+      }
+    },
+    "RenderLayer": {
+      "type": "object",
+      "required": ["element"],
+      "additionalProperties": false,
+      "properties": {
+        "element": {
+          "type": "string",
+          "description": "Named visual element (maps to a drawing routine in the scene module)."
+        },
+        "bind": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Variable IDs this layer depends on."
+        }
+      }
+    },
+    "SimulationConfig": {
+      "type": "object",
+      "required": ["type", "time_dependent"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["analytic", "integrated"],
+          "description": "Analytic = closed-form per frame; Integrated = needs time-stepping ODE/PDE."
+        },
+        "time_dependent": {
+          "type": "boolean",
+          "description": "Whether the simulation evolves over time."
+        },
+        "update_fn_ref": {
+          "type": "string",
+          "description": "Pointer to the pure function implementing the governing equations (e.g. 'ydse.computeIntensity')."
+        }
+      }
+    },
+    "POEQuestion": {
+      "type": "object",
+      "required": ["question", "options", "correct", "explanation"],
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 2
+        },
+        "correct": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Zero-based index of the correct option."
+        },
+        "explanation": {
+          "type": "string"
+        }
+      }
+    },
+    "ValidationConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conserved_quantities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Quantities that should remain constant (e.g. total energy)."
+        },
+        "dimensional_checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["expression", "expected_unit"],
+            "additionalProperties": false,
+            "properties": {
+              "expression": { "type": "string" },
+              "expected_unit": { "type": "string" }
+            }
+          }
+        },
+        "sanity_ranges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["variable", "min", "max"],
+            "additionalProperties": false,
+            "properties": {
+              "variable": { "type": "string" },
+              "min": { "type": "number" },
+              "max": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "RenderInstructions": {
+      "type": "object",
+      "required": ["type", "coordinate_system", "elements"],
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["canvas_2d", "plot"],
+          "description": "Rendering engine for the instructions."
+        },
+        "coordinate_system": {
+          "type": "object",
+          "required": ["x_range", "y_range"],
+          "properties": {
+            "x_range": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "y_range": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "x_label": { "type": "string" },
+            "y_label": { "type": "string" }
+          }
+        },
+        "background": {
+          "type": "string",
+          "description": "Background color for the rendering canvas."
+        },
+        "elements": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["type"],
+            "additionalProperties": true,
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Element type: quantum_particles, function_curve, waveform, trajectory, interference_pattern, vector_field, histogram, geometric, static_shape, annotation"
+              }
+            }
+          },
+          "description": "Ordered list of visual elements to render."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "id": "ydse",
+  "title": "Young's Double Slit Experiment",
+  "domain": "waves_and_optics",
+  "difficulty": "intermediate",
+  "short_description": "Coherent light through two slits produces an interference pattern on a screen.",
+  "variables": [
+    {
+      "id": "wavelength",
+      "symbol": "\\lambda",
+      "label": "Wavelength",
+      "unit": "nm",
+      "default": 550,
+      "min": 380,
+      "max": 750,
+      "control": "slider"
+    },
+    {
+      "id": "slit_separation",
+      "symbol": "d",
+      "label": "Slit separation",
+      "unit": "mm",
+      "default": 0.5,
+      "min": 0.05,
+      "max": 2.0,
+      "step": 0.01,
+      "control": "slider"
+    },
+    {
+      "id": "screen_distance",
+      "symbol": "D",
+      "label": "Screen distance",
+      "unit": "m",
+      "default": 1.0,
+      "min": 0.2,
+      "max": 5.0,
+      "step": 0.1,
+      "control": "slider"
+    }
+  ],
+  "derived_quantities": [
+    {
+      "id": "fringe_spacing",
+      "symbol": "\\Delta y",
+      "formula": "wavelength * screen_distance / slit_separation",
+      "unit": "mm",
+      "explanation": "Distance between adjacent bright fringes: Δy = λD/d"
+    }
+  ],
+  "governing_equations": [
+    {
+      "name": "Path difference",
+      "latex": "\\delta = d \\sin\\theta \\approx \\frac{d y}{D}"
+    },
+    {
+      "name": "Bright fringe condition",
+      "latex": "\\delta = m\\lambda,\\quad m \\in \\mathbb{Z}"
+    },
+    {
+      "name": "Intensity pattern",
+      "latex": "I(y) = I_0 \\cos^2\\left(\\frac{\\pi d y}{\\lambda D}\\right)"
+    }
+  ],
+  "render": {
+    "type": "canvas_2d",
+    "scene": "ydse_scene",
+    "layers": [
+      { "element": "light_source" },
+      { "element": "double_slit", "bind": ["slit_separation"] },
+      { "element": "wavefronts", "bind": ["wavelength"] },
+      { "element": "screen_intensity_pattern", "bind": ["wavelength", "slit_separation", "screen_distance"] }
+    ]
+  },
+  "simulation": {
+    "type": "analytic",
+    "time_dependent": true,
+    "update_fn_ref": "ydse.computeIntensity"
+  },
+  "controls": ["wavelength", "slit_separation", "screen_distance"],
+  "narration": [
+    "Light from a coherent source passes through two closely spaced slits.",
+    "Each slit acts as a new source; the waves overlap and interfere.",
+    "Where crests meet crests, you get a bright fringe. Where crests meet troughs, you get a dark one.",
+    "Try increasing the slit separation d — watch the fringes get closer together."
+  ],
+  "predict_observe_explain": [
+    {
+      "question": "If you double the wavelength, what happens to the fringe spacing?",
+      "options": ["It doubles", "It halves", "It stays the same"],
+      "correct": 0,
+      "explanation": "Δy = λD/d is directly proportional to λ, so doubling λ doubles the fringe spacing."
+    }
+  ],
+  "validation": {
+    "conserved_quantities": [],
+    "dimensional_checks": [
+      { "expression": "wavelength * screen_distance / slit_separation", "expected_unit": "length" }
+    ],
+    "sanity_ranges": [
+      { "variable": "fringe_spacing", "min": 0, "max": 100 }
+    ]
+  },
+  "tags": ["optics", "wave interference", "light", "double slit", "young"]
+}
