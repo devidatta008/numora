@@ -14,4 +14,4 @@ jobs:
       - name: Keep Alive Ping
         # Replace the URL below with your actual LIVE BACKEND URL
         run: |
-          curl -f -X GET "https://YOUR_BACKEND_URL_HERE.onrender.com/api/health"
+          curl -f -X GET "https://numora-emcd.onrender.com/api/health"
