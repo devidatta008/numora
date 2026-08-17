@@ -27,7 +27,7 @@ from slowapi.errors import RateLimitExceeded
 
 from database import engine, get_db
 import models
-from auth import verify_token
+from auth import verify_token, verify_admin
 
 # ─── Logging ─────────────────────────────────────────────────────────────────
 
@@ -137,8 +137,8 @@ def health_check():
 
 @app.get("/api/concepts")
 @limiter.limit("60/minute")
-def list_concepts(request: Request, db: Session = Depends(get_db)):
-    """List all curated concepts from the DB."""
+def list_concepts(request: Request, db: Session = Depends(get_db), token=Depends(verify_token)):
+    """List all curated concepts from the DB. Requires valid auth token."""
     concepts = db.query(models.ConceptModel).all()
     result = []
     for c in concepts:
@@ -155,8 +155,8 @@ def list_concepts(request: Request, db: Session = Depends(get_db)):
 
 @app.get("/api/concepts/{concept_id}")
 @limiter.limit("60/minute")
-def get_concept(request: Request, concept_id: str, db: Session = Depends(get_db)):
-    """Return the full Concept Spec for a given concept ID from the DB."""
+def get_concept(request: Request, concept_id: str, db: Session = Depends(get_db), token=Depends(verify_token)):
+    """Return the full Concept Spec for a given concept ID from the DB. Requires valid auth token."""
     validate_concept_id(concept_id)
     concept = db.query(models.ConceptModel).filter(models.ConceptModel.id == concept_id).first()
     if not concept:
@@ -280,6 +280,50 @@ def generate_simulation(request: Request, req: ResolveRequest, token=Depends(ver
     except Exception as e:
         logger.exception("Simulation generation failed for query: %s", req.query[:100])
         raise HTTPException(status_code=500, detail="Simulation generation failed. Please try rephrasing your query.")
+
+from pydantic import Field
+
+class AdminConfigRequest(BaseModel):
+    provider: str = Field(..., description="e.g., openai, gemini, anthropic")
+    model_id: str = Field(..., description="e.g., gpt-4o, gemini-1.5-flash")
+    api_key: str = Field(..., description="The API key")
+
+@app.get("/api/admin/check")
+@limiter.limit("30/minute")
+def check_admin_status(request: Request, token=Depends(verify_admin)):
+    """If this succeeds, the user is an admin."""
+    return {"is_admin": True}
+
+@app.get("/api/admin/config")
+@limiter.limit("30/minute")
+def get_admin_config(request: Request, db: Session = Depends(get_db), token=Depends(verify_admin)):
+    """Retrieve the AI provider config. Does not return the API key for security."""
+    provider_record = db.query(models.AppConfig).filter(models.AppConfig.key == "ai_provider").first()
+    model_record = db.query(models.AppConfig).filter(models.AppConfig.key == "ai_model_id").first()
+    api_key_record = db.query(models.AppConfig).filter(models.AppConfig.key == "ai_api_key").first()
+    
+    return {
+        "provider": provider_record.value if provider_record else "gemini",
+        "model_id": model_record.value if model_record else "gemini-1.5-flash",
+        "has_api_key": bool(api_key_record and api_key_record.value)
+    }
+
+@app.post("/api/admin/config")
+@limiter.limit("30/minute")
+def update_admin_config(request: Request, req: AdminConfigRequest, db: Session = Depends(get_db), token=Depends(verify_admin)):
+    """Update the AI provider, model, and API key."""
+    for key, val in [("ai_provider", req.provider), ("ai_model_id", req.model_id), ("ai_api_key", req.api_key)]:
+        if not val: # Don't overwrite if empty, maybe user just updating model but keeping key
+            if key == "ai_api_key": continue
+            
+        record = db.query(models.AppConfig).filter(models.AppConfig.key == key).first()
+        if record:
+            record.value = val
+        else:
+            record = models.AppConfig(key=key, value=val)
+            db.add(record)
+    db.commit()
+    return {"status": "success", "message": "Configuration updated successfully."}
 
 if __name__ == "__main__":
     import uvicorn

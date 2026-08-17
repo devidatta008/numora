@@ -12,3 +12,4 @@ slowapi==0.1.10
 PyJWT==2.8.0
 cryptography==42.0.5
 httpx>=0.28.1
+litellm==1.41.0

@@ -980,23 +980,131 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
 }
 .numora-error-icon { font-size: 32px; }
 
-/* ─── Responsive ───────────────────────────────────────────────────────────── */
+/* ─── Responsive — App Shell ──────────────────────────────────────────────── */
+
+/* Mobile overlay that dims the main content when sidebar is open */
+.napp-sidebar-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 89;
+  background: rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  animation: overlayFadeIn 200ms var(--ease);
+}
+@keyframes overlayFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
 @media (max-width: 768px) {
-  :root { --sidebar-w: 240px; --header-h: 56px; }
-
-  .napp-header-right { display: none; }
-  .napp-search { max-width: 100%; }
-
-  .napp-footer-inner {
-    flex-direction: column;
-    padding: 10px 16px;
-    gap: 6px;
-    height: auto;
+  :root {
+    --header-h: 56px;
+    --footer-h: 48px;
+    --sidebar-w: min(280px, 85vw);
   }
-  .napp-footer-brand { flex-direction: column; gap: 2px; }
-  .napp-footer-tagline, .napp-footer-copy { display: none; }
 
-  .napp-main { padding: 14px 16px; }
+  /* ── Header ── */
+  .napp-header {
+    padding: 0 14px 0 12px;
+    gap: 10px;
+  }
+
+  /* Hide the search bar on mobile — too cramped */
+  .napp-search {
+    display: none;
+  }
+
+  /* Hide text-only home button; only keep UserButton */
+  .napp-btn-primary {
+    display: none;
+  }
+
+  .napp-header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* ── Sidebar: fixed drawer on mobile ── */
+  .napp-sidebar {
+    position: fixed;
+    top: var(--header-h);
+    left: 0;
+    z-index: 90;
+    height: calc(100dvh - var(--header-h));
+    border-right: 1px solid var(--c-border-strong);
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.18);
+    transition: transform 280ms var(--ease), width 0ms;
+    width: var(--sidebar-w) !important; /* Always full width; hide via transform */
+  }
+  .napp-sidebar.open {
+    transform: translateX(0);
+  }
+  .napp-sidebar.closed {
+    transform: translateX(-110%);
+    width: var(--sidebar-w) !important;
+  }
+
+  /* Overlay visible when sidebar is open on mobile */
+  .napp-sidebar-overlay {
+    display: block;
+  }
+
+  /* ── Body & Main ── */
+  .napp-body {
+    height: calc(100dvh - var(--header-h) - var(--footer-h));
+    overflow: hidden;
+  }
+
+  .napp-main {
+    padding: 12px 12px;
+    overflow-y: auto;
+  }
+
+  /* ── Simulation player on mobile ── */
+  .numora-player-viewport {
+    min-height: 260px;
+  }
+  .numora-player-title { font-size: 18px; }
+  .numora-player-playback {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .numora-player-controls {
+    padding: 12px 14px;
+  }
+  .numora-player-derived {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+  .numora-player-equations {
+    padding: 12px 14px;
+  }
+  .numora-speed-control { display: none; } /* Save space */
+
+  /* ── Footer ── */
+  .napp-footer {
+    height: auto;
+    min-height: var(--footer-h);
+  }
+  .napp-footer-inner {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 8px 16px;
+    gap: 8px;
+    height: auto;
+    justify-content: space-between;
+  }
+  .napp-footer-tagline,
+  .napp-footer-copy {
+    display: none;
+  }
+  .napp-footer-links {
+    gap: 12px;
+  }
+  .napp-footer-links a { font-size: 12px; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
@@ -1027,9 +1135,9 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   transition: border-color 300ms ease;
 }
 
-/* Hide on touch devices */
-@media (hover: none) {
-  .rh-cursor-dot, .rh-cursor-trail { display: none; }
+/* Hide on touch devices AND small screens (mobile simulation) */
+@media (hover: none), (max-width: 860px) {
+  .rh-cursor-dot, .rh-cursor-trail { display: none !important; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
@@ -1045,6 +1153,8 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   overflow-x: hidden;
   font-family: 'Inter', system-ui, sans-serif;
   cursor: none;
+  /* Push content below the fixed navbar */
+  padding-top: 80px;
 }
 
 @media (hover: none) { .rh-wrap { cursor: auto; } }
@@ -1058,11 +1168,20 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
 
 /* ── Navbar ── */
 .rh-nav {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 200;
-  padding: 18px 28px 0;
+  padding: 14px 24px 0;
+  isolation: isolate;
+  pointer-events: none;
 }
+.rh-nav-inner,
+.rh-nav > * {
+  pointer-events: auto;
+}
+
 
 .rh-nav-inner {
   position: relative;
@@ -1072,6 +1191,17 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   gap: 16px;
   max-width: 1280px;
   margin: 0 auto;
+  /* — Glassmorphism pill — */
+  background: rgba(255, 255, 255, 0.38);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 20px;
+  padding: 10px 18px;
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.08),
+    0 1px 4px rgba(0, 0, 0, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.70);
 }
 
 .rh-logo {
@@ -1096,34 +1226,27 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   filter: drop-shadow(0 0 10px rgba(0, 255, 198, 0.45));
 }
 
+/* Center nav links — hidden (cleaned up for minimal look) */
 .rh-nav-links {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  display: none;
 }
 
 .rh-nav-link {
-  padding: 8px 18px;
+  padding: 7px 16px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.50);
-  border: 1px solid rgba(0, 0, 0, 0.10);
+  background: rgba(255, 255, 255, 0.40);
+  border: 1px solid rgba(0, 0, 0, 0.08);
   color: #222;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   text-decoration: none;
   transition: all 200ms ease;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
-
 .rh-nav-link:hover {
-  background: rgba(255, 255, 255, 0.85);
-  border-color: rgba(0, 255, 198, 0.40);
-  box-shadow: 0 0 14px rgba(0,255,198,0.15);
+  background: rgba(255, 255, 255, 0.75);
+  border-color: rgba(0, 255, 198, 0.35);
   color: #111;
 }
 
@@ -1178,24 +1301,24 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
 }
 .rh-btn-cyan:active { transform: translateY(0); }
 
-/* Mobile hamburger */
+/* Mobile hamburger — two-line '=' style matching reference */
 .rh-hamburger {
   display: none;
   flex-direction: column;
   gap: 5px;
-  background: rgba(255,255,255,0.45);
-  border: 1px solid rgba(0,0,0,0.12);
-  border-radius: 10px;
-  padding: 9px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 4px 2px;
   cursor: pointer;
-  backdrop-filter: blur(8px);
+  flex-shrink: 0;
 }
 
 .rh-hamburger span {
   display: block;
-  width: 18px;
+  width: 22px;
   height: 2px;
-  background: #333;
+  background: #222;
   border-radius: 2px;
   transform-origin: center;
   transition: all 250ms ease;
@@ -1627,34 +1750,309 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   z-index: 2;
 }
 
-/* ─── Responsive ── */
+/* ─── Responsive — Landing Page ────────────────────────────────────────────── */
 @media (max-width: 860px) {
-  .rh-nav { padding: 14px 16px 0; }
-  .rh-nav-links { display: none; }
-  .rh-nav-right { display: none; }
-  .rh-hamburger { display: flex; }
 
+  /* ── Navbar: floating white pill card (reference style) ── */
+  .rh-nav {
+    padding: 10px 12px 0;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 200;
+    background: transparent;
+  }
+
+  .rh-wrap {
+    padding-top: 68px; /* slightly less on mobile — pill card is shorter */
+  }
+
+  .rh-nav-inner {
+    background: rgba(245, 243, 243, 0.92);
+    backdrop-filter: blur(20px) saturate(1.6);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    border: 1px solid rgba(0, 0, 0, 0.07);
+    border-radius: 16px;
+    padding: 10px 16px;
+    box-shadow: 0 2px 16px rgba(0, 0, 0, 0.09), 0 1px 3px rgba(0,0,0,0.06);
+    max-width: 100%;
+    margin: 0;
+  }
+
+  /* Hide desktop nav items */
+  .rh-nav-links  { display: none; }
+  .rh-nav-right  { display: none; }
+
+  /* Show hamburger */
+  .rh-hamburger  { display: flex; }
+
+  /* Hide the middle span → creates the '=' look */
+  .rh-hamburger span:nth-child(2) {
+    display: none;
+  }
+
+  /* The two remaining spans become the = symbol, slightly wider */
+  .rh-hamburger span:nth-child(1),
+  .rh-hamburger span:nth-child(3) {
+    width: 20px;
+  }
+
+  /* Logo slightly smaller */
+  .rh-logo {
+    font-size: 18px;
+  }
+  .rh-logo-mark {
+    font-size: 20px;
+  }
+
+  /* Hide the nav separator line on mobile — it's inside the pill now */
+  .rh-nav-line {
+    display: none;
+  }
+
+  /* ── Mobile Menu ── */
+  .rh-mobile-menu {
+    margin: 8px 0 0;
+    border-radius: 16px;
+    padding: 4px 8px 10px;
+    background: rgba(240, 238, 238, 0.96);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(0, 0, 0, 0.07);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  }
+
+  .rh-mobile-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 14px;
+    min-height: 52px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #1a1a1a;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    border-radius: 0;
+    transition: background 150ms ease;
+    text-decoration: none;
+  }
+  .rh-mobile-link:last-of-type {
+    border-bottom: none;
+  }
+  .rh-mobile-link::after {
+    content: '›';
+    font-size: 22px;
+    font-weight: 300;
+    color: rgba(0, 0, 0, 0.25);
+    line-height: 1;
+  }
+  .rh-mobile-link:hover {
+    background: rgba(255, 255, 255, 0.60);
+    border-radius: 10px;
+    border-color: transparent;
+  }
+
+  .rh-mobile-actions {
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 12px;
+    margin-top: 4px;
+    border-top: 1px solid rgba(0, 0, 0, 0.07);
+  }
+  .rh-mobile-actions button {
+    width: 100%;
+    justify-content: center;
+    padding: 13px 20px;
+    font-size: 14px;
+    min-height: 48px;
+    border-radius: 12px;
+  }
+  /* Sign In button takes full width ghost style */
+  .rh-mobile-actions .rh-btn-ghost {
+    background: rgba(0,0,0,0.04);
+    border-color: rgba(0,0,0,0.09);
+    border-radius: 12px;
+  }
+  /* Cyan CTA full-width */
+  .rh-mobile-actions .rh-btn-cyan {
+    border-radius: 12px;
+  }
+
+  /* ── Hero Layout ── */
   .rh-hero {
     grid-template-columns: 1fr;
-    padding: 16px 16px 0;
+    padding: 0;
     min-height: auto;
     gap: 0;
   }
 
-  .rh-copy {
-    padding-right: 0;
-    gap: 16px;
-    order: 2;
-    padding-bottom: 24px;
-  }
-
+  /* Robot canvas — big, impactful, fills the top */
   .rh-canvas-wrap {
     order: 1;
-    height: clamp(280px, 48dvh, 400px);
+    height: clamp(320px, 56dvh, 460px);
+    transform: none;
+    margin-bottom: 0;
+    position: relative;
+    /* Gradient fade at the bottom blending into the copy card */
   }
 
-  .rh-headline { font-size: clamp(30px, 8vw, 44px); }
-  .rh-sub { font-size: 14.5px; }
+  /* Hide watermark on mobile — clutters the small canvas */
+  .rh-watermark {
+    display: none;
+  }
+
+  /* Hide the 'Click me ♥' hint on mobile */
+  .rh-canvas-hint {
+    display: none;
+  }
+
+  /* Seamless gradient blend from canvas into copy card */
+  .rh-canvas-wrap::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 80px;
+    background: linear-gradient(to bottom, transparent 0%, #cdc9c9 100%);
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  /* Copy section — glass card slides up over the robot */
+  .rh-copy {
+    order: 2;
+    padding: 28px 20px 44px 20px; /* symmetric left/right */
+    gap: 20px;
+    align-items: center;
+    text-align: center;
+    /* Glass card effect */
+    background: rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(20px) saturate(1.5);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    border-radius: 28px 28px 0 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.55);
+    margin-top: -28px;
+    position: relative;
+    z-index: 10;
+    box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.06);
+    box-sizing: border-box;
+    width: 100%;
+    overflow: hidden; /* prevent any child from bleeding out */
+  }
+
+  /* Badge — centered, slightly larger */
+  .rh-badge {
+    align-self: center;
+    padding: 6px 16px;
+    font-size: 12px;
+    letter-spacing: 0.2px;
+  }
+
+  /* Headline — tight, bold, impactful */
+  .rh-headline {
+    font-size: clamp(30px, 9.5vw, 46px);
+    letter-spacing: -1.5px;
+    line-height: 1.08;
+    text-align: center;
+    margin: 0;
+  }
+
+  /* Sub — muted, concise */
+  .rh-sub {
+    font-size: 14px;
+    line-height: 1.65;
+    text-align: center;
+    color: #555;
+    max-width: 88%;
+    margin: 0 auto;
+  }
+
+  /* CTA buttons — full-width, premium pill */
+  .rh-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+    max-width: 300px;
+    margin: 4px auto 0;
+  }
+  .rh-btn-primary {
+    width: 100%;
+    justify-content: center;
+    padding: 14px 20px;
+    font-size: 15.5px;
+    font-weight: 800;
+    border-radius: 18px;
+    letter-spacing: -0.3px;
+  }
+  .rh-btn-outline {
+    width: 100%;
+    justify-content: center;
+    padding: 13px 20px;
+    font-size: 14.5px;
+    border-radius: 18px;
+  }
+
+  /* Topic pills — single scrollable row, compact */
+  .rh-topics {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 4px;
+    justify-content: flex-start;
+    width: 100%;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .rh-topics::-webkit-scrollbar { display: none; }
+
+  .rh-topic-pill {
+    flex-shrink: 0;
+    font-size: 11px;
+    padding: 5px 11px;
+    white-space: nowrap;
+  }
+
+  /* ── Dark CTA Section ── */
+  .rh-dark-cta {
+    /* Remove top fade bleed on mobile */
+  }
+  .rh-dark-content {
+    padding: 56px 20px 60px;
+    gap: 24px;
+  }
+  .rh-dark-headline {
+    font-size: clamp(38px, 12vw, 72px);
+    letter-spacing: -2px;
+  }
+  .rh-dark-buttons {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    max-width: 300px;
+    gap: 12px;
+  }
+  .rh-dark-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 14px 24px;
+    font-size: 15px;
+    border-radius: 16px;
+  }
+  .rh-dark-links {
+    gap: 8px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 8px;
+  }
+  .rh-dark-links a {
+    font-size: 13px;
+    padding: 8px 14px;
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
@@ -1769,8 +2167,20 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   .auth-pane-3d {
     display: none;
   }
+  .auth-header-bar {
+    padding: 16px 20px;
+  }
+  .auth-back-btn {
+    padding: 9px 18px;
+    font-size: 13px;
+  }
   .auth-pane-form {
-    padding: 100px 24px 40px 24px;
+    padding: 80px 20px 40px;
+    justify-content: flex-start;
+    padding-top: 90px;
+  }
+  .auth-card {
+    max-width: 100%;
   }
 }
 
@@ -1910,16 +2320,50 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
 
 @media (max-width: 768px) {
   .static-page-header {
-    padding: 16px 20px;
+    padding: 14px 16px;
+  }
+  .static-page-brand {
+    font-size: 16px;
+  }
+  .static-page-back {
+    padding: 7px 14px;
+    font-size: 13px;
   }
   .static-page-content {
-    padding: 40px 16px;
+    padding: 32px 12px;
   }
   .static-page-card {
-    padding: 32px 24px;
+    padding: 28px 20px;
     border-radius: 16px;
   }
   .static-page-title {
-    font-size: 32px;
+    font-size: 30px;
+    margin-bottom: 24px;
+  }
+  .static-page-prose {
+    font-size: 15px;
+  }
+}
+
+/* Extra small (320px iPhone SE) */
+@media (max-width: 400px) {
+  .static-page-card {
+    padding: 20px 14px;
+    border-radius: 12px;
+  }
+  .static-page-title {
+    font-size: 24px;
+  }
+  .rh-headline {
+    font-size: clamp(24px, 10vw, 36px);
+  }
+  .napp-logo-text {
+    font-size: 16px;
+  }
+  .napp-header {
+    padding: 0 10px;
+  }
+  .auth-pane-form {
+    padding: 70px 14px 32px;
   }
 }

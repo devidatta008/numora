@@ -10,12 +10,13 @@ import { AnimatePresence, motion } from 'framer-motion';
 import SimulationPlayer, { registerScene, registerPlotScene, registerScene3D, registerDerivedFn } from './components/SimulationPlayer';
 import { loadConceptSpec } from './engine/schemaValidator';
 import type { ConceptSpec } from './types/conceptSpec';
-import { fetchConcepts, fetchConceptSpec, resolveQuery, extractParams, generateConcept, type ConceptMetadata } from './api';
+import { fetchConcepts, fetchConceptSpec, resolveQuery, extractParams, generateConcept, checkIsAdmin, type ConceptMetadata } from './api';
 import 'katex/dist/katex.min.css';
 import './App.css';
 import { RobotHero } from '@/components/ui/robot-hero';
 import { AuthScreen } from '@/components/ui/auth-screen';
 import { StaticPage } from '@/components/ui/static-page';
+import { AdminPage } from '@/components/ui/admin-page';
 import { useUser, UserButton, useAuth } from '@clerk/clerk-react';
 
 import { ydseScene, computeYDSEDerived } from './scenes/ydse_scene';
@@ -74,56 +75,97 @@ function App() {
   const [domainFilter, setDomainFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [paramOverrides, setParamOverrides] = useState<Record<string, number | string>>({});
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [staticPage, setStaticPage] = useState<string | null>(null);
+  const [isAdminView, setIsAdminView] = useState<boolean>(false);
+  const [isUserAdmin, setIsUserAdmin] = useState<boolean>(false);
+
+  // Detect mobile viewport
+  const isMobile = () => window.innerWidth <= 768;
 
   const { isSignedIn, isLoaded } = useUser();
   const { getToken } = useAuth();
 
+  // ── Auth gate: only allow entry if signed in ──────────────────────────────
+  // Called by every CTA button. If Clerk hasn't loaded yet, or user isn't
+  // signed in, redirect to the auth screen instead of the simulation.
+  const handleCtaClick = () => {
+    if (isLoaded && isSignedIn) {
+      setHasEntered(true);
+    } else {
+      setShowAuth(true);
+    }
+  };
+
+  // If user signs out while inside the simulation, kick them back to landing
   useEffect(() => {
     if (hasEntered && isLoaded && !isSignedIn) {
       setHasEntered(false);
-      setShowAuth(true);
+      setIsUserAdmin(false);
     }
-  }, [hasEntered, isSignedIn, isLoaded]);
+    
+    // Check admin status when signed in
+    if (isSignedIn && isLoaded) {
+      getToken().then(token => {
+        if (token) {
+          checkIsAdmin(token).then(isAdmin => setIsUserAdmin(isAdmin));
+        }
+      });
+    }
+  }, [hasEntered, isSignedIn, isLoaded, getToken]);
 
   useEffect(() => {
-    fetchConcepts()
-      .then((data) => {
-        setConcepts(data);
-        if (data.length > 0) {
-          setSelectedId(data[0].id);
-        } else {
+    if (!hasEntered) return; // don't fetch until user has entered the app
+    let cancelled = false;
+    getToken().then((token) => {
+      if (cancelled) return;
+      fetchConcepts(token)
+        .then((data) => {
+          if (cancelled) return;
+          setConcepts(data);
+          if (data.length > 0) {
+            setSelectedId(data[0].id);
+          } else {
+            setIsLoading(false);
+          }
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.error(err);
+          setError('Failed to connect to Numora backend.');
           setIsLoading(false);
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-        setError('Failed to connect to Numora backend.');
-        setIsLoading(false);
-      });
-  }, []);
+        });
+    });
+    return () => { cancelled = true; };
+  }, [hasEntered]);
 
   useEffect(() => {
     if (!selectedId) return;
+    let cancelled = false;
     setIsLoading(true);
-    fetchConceptSpec(selectedId)
-      .then((specRaw) => {
-        try {
-          const validSpec = loadConceptSpec(specRaw);
-          setCurrentSpec(validSpec);
-          setError(null);
-        } catch (validationErr) {
-          console.error('Schema validation failed:', validationErr);
-          setError(`Concept spec invalid: ${(validationErr as Error).message}`);
-        }
-        setIsLoading(false);
-      })
-      .catch((err) => {
-        console.error(err);
-        setError(`Failed to load concept ${selectedId}`);
-        setIsLoading(false);
-      });
+    getToken().then((token) => {
+      if (cancelled) return;
+      fetchConceptSpec(selectedId, token)
+        .then((specRaw) => {
+          if (cancelled) return;
+          try {
+            const validSpec = loadConceptSpec(specRaw);
+            setCurrentSpec(validSpec);
+            setError(null);
+          } catch (validationErr) {
+            console.error('Schema validation failed:', validationErr);
+            setError(`Concept spec invalid: ${(validationErr as Error).message}`);
+          }
+          setIsLoading(false);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.error(err);
+          setError(`Failed to load concept ${selectedId}`);
+          setIsLoading(false);
+        });
+    });
+    return () => { cancelled = true; };
   }, [selectedId]);
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -185,6 +227,20 @@ function App() {
     );
   }
 
+  if (isAdminView) {
+    return (
+      <AnimatePresence mode="wait">
+        <motion.div key="admin"
+          initial={{ opacity: 0, scale: 0.98 }}
+          animate={{ opacity: 1, scale: 1, transition: { duration: 0.45 } }}
+          exit={{ opacity: 0, scale: 1.02, transition: { duration: 0.28 } }}
+        >
+          <AdminPage onBack={() => setIsAdminView(false)} />
+        </motion.div>
+      </AnimatePresence>
+    );
+  }
+
   if (!hasEntered) {
     return (
       <AnimatePresence mode="wait">
@@ -194,7 +250,7 @@ function App() {
           exit={{ opacity: 0, scale: 1.02, transition: { duration: 0.28 } }}
         >
           <RobotHero
-            onCtaClick={() => setHasEntered(true)}
+            onCtaClick={handleCtaClick}
             onAuthClick={() => setShowAuth(true)}
             onNavigate={(id) => setStaticPage(id)}
           />
@@ -255,6 +311,15 @@ function App() {
           >
             ← Home
           </button>
+          {isUserAdmin && (
+            <button 
+              className="napp-btn-outline" 
+              onClick={() => setIsAdminView(true)}
+              style={{ fontSize: '13px', padding: '6px 12px', borderRadius: '8px', marginLeft: '12px' }}
+            >
+              ⚙️ AI Settings
+            </button>
+          )}
           <div style={{ marginLeft: '12px' }}>
             <UserButton afterSignOutUrl="/" appearance={{ elements: { userButtonAvatarBox: { width: 36, height: 36 } } }} />
           </div>
@@ -302,6 +367,8 @@ function App() {
                   onClick={() => {
                     setParamOverrides({});
                     setSelectedId(concept.id);
+                    // Auto-close sidebar on mobile after selection
+                    if (isMobile()) setSidebarOpen(false);
                   }}
                 >
                   <span className="napp-card-icon">
@@ -321,6 +388,15 @@ function App() {
             </div>
           </div>
         </aside>
+
+        {/* Mobile overlay — closes sidebar when tapped */}
+        {sidebarOpen && (
+          <div
+            className="napp-sidebar-overlay"
+            onClick={() => setSidebarOpen(false)}
+            aria-hidden
+          />
+        )}
 
         {/* Main content */}
         <main className="napp-main">

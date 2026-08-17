@@ -75,3 +75,20 @@ def verify_token(credentials: HTTPAuthorizationCredentials = Security(security))
     except Exception as e:
         logger.error(f"Error decoding token: {e}")
         raise HTTPException(status_code=401, detail="Error decoding token.")
+
+def verify_admin(credentials: HTTPAuthorizationCredentials = Security(security)):
+    """Verifies the token AND checks if the user is in the ADMIN_USER_IDS list."""
+    payload = verify_token(credentials)
+    user_id = payload.get("sub")
+    
+    admin_ids_str = os.environ.get("ADMIN_USER_IDS", "")
+    admin_ids = [uid.strip() for uid in admin_ids_str.split(",") if uid.strip()]
+    
+    if not admin_ids:
+        # If no admins configured, nobody gets access for safety.
+        raise HTTPException(status_code=403, detail="No administrators configured.")
+        
+    if user_id not in admin_ids:
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+        
+    return payload

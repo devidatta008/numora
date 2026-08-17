@@ -9,3 +9,9 @@ class ConceptModel(Base):
     domain = Column(String, nullable=False)
     difficulty = Column(String, nullable=False)
     spec_json = Column(JSON, nullable=False)
+
+class AppConfig(Base):
+    __tablename__ = "app_config"
+
+    key = Column(String, primary_key=True, index=True)
+    value = Column(String, nullable=False)

@@ -405,7 +405,11 @@ export function RobotHero({
                 }}>{label}</a>
               ))}
               <div className="rh-mobile-actions">
-                <button className="rh-btn-ghost" onClick={() => { setMobileMenuOpen(false); onAuthClick?.(); }}>Sign In</button>
+                {!isSignedIn ? (
+                  <button className="rh-btn-ghost" onClick={() => { setMobileMenuOpen(false); onAuthClick?.(); }}>Sign In</button>
+                ) : (
+                  <UserButton afterSignOutUrl="/" appearance={{ elements: { userButtonAvatarBox: { width: 32, height: 32 } } }} />
+                )}
                 <button className="rh-btn-cyan" onClick={() => { setMobileMenuOpen(false); onCtaClick?.(); }}>
                   Enter Simulation
                 </button>
@@ -440,7 +444,7 @@ export function RobotHero({
           </h1>
 
           <p className="rh-sub">
-            Transform any concept into an interactive simulation. Type a question, the AI builds it — instantly.
+            Where equations become experiences.
           </p>
 
           <div className="rh-actions">
