@@ -1,0 +1,17 @@
+name: Ping Backend Server
+
+on:
+  schedule:
+    # Runs every 10 minutes (cron uses UTC time)
+    # Note: GitHub Actions cron scheduling is sometimes delayed during high load.
+    - cron: '*/10 * * * *'
+  workflow_dispatch: # Allows manual trigger from the Actions tab
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep Alive Ping
+        # Replace the URL below with your actual LIVE BACKEND URL
+        run: |
+          curl -f -X GET "https://YOUR_BACKEND_URL_HERE.onrender.com/api/health"

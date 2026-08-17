@@ -102,8 +102,15 @@ async def global_exception_handler(request: Request, exc: Exception):
     logger.exception("Unhandled exception on %s %s", request.method, request.url.path)
     return JSONResponse(
         status_code=500,
-        content={"detail": "An internal error occurred. Please try again later."},
+        content={"detail": "An unexpected server error occurred."},
     )
+
+# ─── API Routes ──────────────────────────────────────────────────────────────
+
+@app.get("/api/health")
+def health_check():
+    """Simple health check endpoint for uptime monitoring and keeping server awake."""
+    return {"status": "ok"}
 
 # ─── Request Logging Middleware ──────────────────────────────────────────────
 
