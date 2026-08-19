@@ -2934,43 +2934,158 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
 }
 
 /* ─── Grid ───────────────────────────────────────────────────────────────── */
-.catalog-cards-grid {
+.chapter-tiles-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 16px;
 }
 
-.catalog-concept-card {
-  background: rgba(255, 255, 255, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.7);
+.chapter-tile {
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: var(--radius-lg);
   padding: 20px;
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  gap: 16px;
   cursor: pointer;
   transition: all 220ms var(--ease);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
   position: relative;
   overflow: hidden;
   backdrop-filter: blur(12px);
 }
 
-.catalog-concept-card:hover {
-  background: rgba(255, 255, 255, 0.88);
-  border-color: rgba(0, 255, 198, 0.8);
-  transform: translateY(-4px);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12), 0 0 20px rgba(0, 255, 198, 0.2);
+.chapter-tile:hover {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: #00c99d;
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08), 0 0 16px rgba(0, 255, 198, 0.15);
 }
 
-.card-top-row {
+.tile-icon {
+  font-size: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  background: rgba(0, 201, 157, 0.1);
+  border-radius: 12px;
+}
+
+.tile-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tile-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #111;
+  line-height: 1.2;
+}
+
+.tile-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: #666;
+}
+
+.tile-arrow {
+  font-size: 20px;
+  color: #aaa;
+  transition: transform 200ms var(--ease), color 200ms;
+}
+
+.chapter-tile:hover .tile-arrow {
+  transform: translateX(4px);
+  color: #00c99d;
+}
+
+/* ─── Chapter Details (Drill-down) ───────────────────────────────────────── */
+.catalog-chapter-details {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  animation: fadeIn 300ms ease-out forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.back-to-chapters-btn {
+  align-self: flex-start;
+  background: rgba(0,0,0,0.05);
+  border: none;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #333;
+  cursor: pointer;
+  transition: all 150ms var(--ease);
+}
+
+.back-to-chapters-btn:hover {
+  background: rgba(0,0,0,0.1);
+  color: #000;
+}
+
+.chapter-details-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid rgba(0,0,0,0.1);
+}
+
+.concept-details-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.concept-detail-card {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.04);
+}
+
+.detail-card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.card-icon {
-  font-size: 24px;
+.detail-card-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: #111;
+}
+
+.detail-card-desc {
+  font-size: 15px;
+  line-height: 1.6;
+  color: #444;
+}
+
+.card-formula-box {
+  background: #0a0e17;
+  padding: 16px;
+  border-radius: 8px;
+  color: #fff;
+  overflow-x: auto;
+  border: 1px solid rgba(0, 255, 198, 0.2);
 }
 
 .card-badges {
@@ -3029,52 +3144,59 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   color: #2563eb;
 }
 
-.card-concept-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: #111;
-  line-height: 1.3;
-}
-
-.card-concept-desc {
-  font-size: 13px;
-  color: var(--c-text-2);
-  line-height: 1.45;
-  flex: 1;
-}
-
-.card-formula-box {
-  background: rgba(255, 255, 255, 0.65);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  color: #111;
-  display: flex;
+/* ─── Premium Liquid Glass CTA Button ────────────────────────────────────── */
+.btn-liquid-glass {
+  align-self: flex-start;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  overflow-x: auto;
-  min-height: 38px;
+  gap: 8px;
+  padding: 12px 28px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(0,255,198,0.9), rgba(0,210,164,0.9));
+  border: 1px solid rgba(255,255,255,0.4);
+  color: #003628;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 
+    0 8px 32px rgba(0,255,198,0.3),
+    inset 0 2px 0 rgba(255,255,255,0.5);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: all 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  overflow: hidden;
+  position: relative;
 }
 
-.card-bottom-action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 10px;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
+.btn-liquid-glass::before {
+  content: '';
+  position: absolute;
+  top: 0; left: -100%;
+  width: 50%; height: 100%;
+  background: linear-gradient(to right, transparent, rgba(255,255,255,0.6), transparent);
+  transform: skewX(-20deg);
+  transition: left 0.5s;
+}
+
+.btn-liquid-glass:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 
+    0 12px 40px rgba(0,255,198,0.4),
+    inset 0 2px 0 rgba(255,255,255,0.6);
+  background: linear-gradient(135deg, rgba(20,255,208,1), rgba(0,230,180,1));
+}
+
+.btn-liquid-glass:hover::before {
+  left: 150%;
+}
+
+.btn-liquid-glass .action-arrow {
   font-size: 12px;
-  font-weight: 700;
-  color: #008769;
+  transition: transform 200ms ease;
 }
 
-.catalog-concept-card:hover .card-bottom-action {
-  color: #00a882;
-}
-
-.catalog-concept-card:hover .action-arrow {
+.btn-liquid-glass:hover .action-arrow {
   transform: translateX(3px);
-  transition: transform 180ms ease;
 }
 
 /* ─── Empty Search State ─────────────────────────────────────────────────── */
