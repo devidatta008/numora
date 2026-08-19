@@ -523,12 +523,16 @@ export default function SimulationPlayer({
                 </span>
               </div>
             )}
-            {spec.derived_quantities?.map(dq => (
-              <div key={dq.id} className="hud-row">
-                <span className="hud-label">{dq.symbol || dq.id}:</span>
-                <span className="hud-value">{derivedValues[dq.id]} {dq.unit}</span>
-              </div>
-            ))}
+            {spec.derived_quantities?.map(dq => {
+              // Strip raw LaTeX slashes/braces for the plain text HUD
+              const cleanSym = (dq.symbol || dq.id).replace(/[{}\\]/g, '').replace(/_([a-zA-Z0-9]+)/g, '_$1');
+              return (
+                <div key={dq.id} className="hud-row">
+                  <span className="hud-label">{cleanSym}:</span>
+                  <span className="hud-value">{derivedValues[dq.id]} {dq.unit}</span>
+                </div>
+              );
+            })}
           </div>
         )}
 

@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from 'react';
 import type { ConceptMetadata } from '../api';
-import KaTeXBlock from './KaTeXBlock';
 
 export interface CurriculumItem {
   id?: string; // If matched to pre-seeded concept ID
@@ -487,13 +486,6 @@ export const ConceptCatalog: React.FC<ConceptCatalogProps> = ({
                       </div>
 
                       <h3 className="card-concept-title">{item.title}</h3>
-                      <p className="card-concept-desc">{item.shortDescription}</p>
-
-                      {item.formulaBadge && (
-                        <div className="card-formula-box">
-                          <KaTeXBlock math={item.formulaBadge} inline />
-                        </div>
-                      )}
 
                       <div className="card-bottom-action">
                         <span className="action-hint">

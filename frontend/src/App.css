@@ -628,7 +628,7 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
 .numora-viewport-toolbar {
   position: absolute;
   top: 10px;
-  left: 10px;
+  right: 10px;
   z-index: 30;
   display: flex;
   align-items: center;
@@ -2373,7 +2373,7 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
 
   .numora-viewport-toolbar {
     transform: scale(0.85);
-    transform-origin: top left;
+    transform-origin: top right;
     opacity: 0.8;
   }
 
@@ -3125,19 +3125,52 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   .napp-main-hub {
     padding: 16px 12px 36px;
   }
+  
+  .napp-nav-header {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .napp-logo { font-size: 18px; }
+  .napp-btn-outline-home, .napp-btn-outline-settings {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  
   .numora-catalog-hero {
     padding: 24px 14px 16px;
     border-radius: var(--radius-lg);
   }
+  
+  .catalog-search-wrap {
+    padding: 4px;
+  }
+  .catalog-search-input {
+    font-size: 13px;
+    padding-left: 8px;
+  }
+  .catalog-search-btn {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+  
   .catalog-cards-grid {
     grid-template-columns: 1fr;
   }
+  
   .catalog-filter-tabs {
-    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+    justify-content: flex-start;
+  }
+  .catalog-filter-tabs::-webkit-scrollbar {
+    display: none;
   }
   .catalog-tab {
-    font-size: 11px;
-    padding: 6px 12px;
+    font-size: 12px;
+    padding: 6px 14px;
+    white-space: nowrap;
   }
 }
 
