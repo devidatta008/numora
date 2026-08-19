@@ -47,7 +47,7 @@ export function AdminPage({ onBack }: AdminPageProps) {
       await updateAdminConfig(provider, modelId, apiKey, token);
       setStatusMsg({ type: 'success', text: 'Configuration saved successfully.' });
       setHasApiKey(true);
-      setApiKey(''); // clear input after save for security
+      setApiKey('');
     } catch (err) {
       setStatusMsg({ type: 'error', text: (err as Error).message });
     }
@@ -55,98 +55,83 @@ export function AdminPage({ onBack }: AdminPageProps) {
   };
 
   return (
-    <div className="admin-page" style={{ padding: '40px', maxWidth: '600px', margin: '0 auto', fontFamily: 'Inter, sans-serif' }}>
-      <button 
-        onClick={onBack}
-        style={{ background: 'none', border: 'none', cursor: 'pointer', marginBottom: '30px', fontWeight: 600, color: '#666' }}
-      >
-        ← Back to App
-      </button>
-      
-      <h1 style={{ fontSize: '32px', letterSpacing: '-1px', marginBottom: '10px' }}>AI Provider Settings</h1>
-      <p style={{ color: '#666', marginBottom: '32px' }}>
-        Configure the backend AI engine. Numora supports any provider (OpenAI, Anthropic, Gemini, Groq, local models) via LiteLLM.
-      </p>
+    <div className="admin-page">
+      <div className="admin-container">
+        <button className="admin-back-btn" onClick={onBack}>
+          ← Back to App
+        </button>
 
-      {isLoading ? (
-        <div style={{ opacity: 0.5 }}>Loading configuration...</div>
-      ) : (
-        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <label style={{ fontWeight: 600, fontSize: '14px' }}>Provider</label>
-            <select 
-              value={provider} 
-              onChange={(e) => setProvider(e.target.value)}
-              style={{ padding: '12px 16px', borderRadius: '12px', border: '1px solid #ddd', fontSize: '16px', outline: 'none' }}
-            >
-              <option value="gemini">Google Gemini</option>
-              <option value="openai">OpenAI</option>
-              <option value="anthropic">Anthropic</option>
-              <option value="groq">Groq</option>
-              <option value="ollama">Local (Ollama)</option>
-              <option value="custom">Custom LiteLLM Provider</option>
-            </select>
+        <h1 className="admin-title">AI Provider Settings</h1>
+        <p className="admin-subtitle">
+          Configure the backend AI engine. Numora supports any provider (OpenAI, Anthropic, Gemini, Groq, local models) via LiteLLM.
+        </p>
+
+        {isLoading ? (
+          <div style={{ opacity: 0.5, color: 'var(--t-secondary)', fontSize: '14px' }}>
+            Loading configuration...
           </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <label style={{ fontWeight: 600, fontSize: '14px' }}>Model ID</label>
-            <input 
-              type="text" 
-              value={modelId}
-              onChange={(e) => setModelId(e.target.value)}
-              placeholder="e.g. gemini-1.5-pro, gpt-4o, claude-3-5-sonnet-20240620"
-              style={{ padding: '12px 16px', borderRadius: '12px', border: '1px solid #ddd', fontSize: '16px', outline: 'none' }}
-            />
-            <span style={{ fontSize: '12px', color: '#888' }}>Must match the model ID expected by LiteLLM for the selected provider.</span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <label style={{ fontWeight: 600, fontSize: '14px' }}>
-              API Key {hasApiKey && !apiKey && <span style={{ color: '#00cc88', fontWeight: 400 }}>(Currently Set ✅)</span>}
-            </label>
-            <input 
-              type="password" 
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={hasApiKey ? "Leave blank to keep existing key" : "Enter API key"}
-              style={{ padding: '12px 16px', borderRadius: '12px', border: '1px solid #ddd', fontSize: '16px', outline: 'none' }}
-            />
-          </div>
-
-          {statusMsg && (
-            <div style={{ 
-              padding: '12px 16px', 
-              borderRadius: '12px', 
-              background: statusMsg.type === 'success' ? '#e6fff0' : '#ffe6e6',
-              color: statusMsg.type === 'success' ? '#008a5b' : '#cc0000',
-              fontSize: '14px',
-              fontWeight: 500
-            }}>
-              {statusMsg.text}
+        ) : (
+          <form className="admin-form" onSubmit={handleSave}>
+            <div className="admin-field">
+              <label className="admin-label">Provider</label>
+              <select
+                className="admin-select"
+                value={provider}
+                onChange={(e) => setProvider(e.target.value)}
+              >
+                <option value="gemini">Google Gemini</option>
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="groq">Groq</option>
+                <option value="ollama">Local (Ollama)</option>
+                <option value="custom">Custom LiteLLM Provider</option>
+              </select>
             </div>
-          )}
 
-          <button 
-            type="submit" 
-            disabled={isSaving}
-            style={{
-              padding: '14px 24px',
-              background: '#000',
-              color: '#fff',
-              border: 'none',
-              borderRadius: '12px',
-              fontSize: '16px',
-              fontWeight: 600,
-              cursor: isSaving ? 'wait' : 'pointer',
-              opacity: isSaving ? 0.7 : 1,
-              marginTop: '8px'
-            }}
-          >
-            {isSaving ? 'Saving...' : 'Save Configuration'}
-          </button>
-        </form>
-      )}
+            <div className="admin-field">
+              <label className="admin-label">Model ID</label>
+              <input
+                type="text"
+                className="admin-input"
+                value={modelId}
+                onChange={(e) => setModelId(e.target.value)}
+                placeholder="e.g. gemini-1.5-pro, gpt-4o, claude-3-5-sonnet-20240620"
+              />
+              <span className="admin-hint">Must match the model ID expected by LiteLLM for the selected provider.</span>
+            </div>
+
+            <div className="admin-field">
+              <label className="admin-label">
+                API Key{' '}
+                {hasApiKey && !apiKey && (
+                  <span style={{ color: 'var(--teal)', fontWeight: 400 }}>(Currently Set ✓)</span>
+                )}
+              </label>
+              <input
+                type="password"
+                className="admin-input"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder={hasApiKey ? 'Leave blank to keep existing key' : 'Enter API key'}
+              />
+            </div>
+
+            {statusMsg && (
+              <div className={`admin-status ${statusMsg.type === 'success' ? 'admin-status-success' : 'admin-status-error'}`}>
+                {statusMsg.text}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="admin-save-btn"
+              disabled={isSaving}
+            >
+              {isSaving ? 'Saving...' : 'Save Configuration'}
+            </button>
+          </form>
+        )}
+      </div>
     </div>
   );
 }

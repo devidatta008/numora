@@ -43,7 +43,7 @@ export function StaticPage({ pageId, onBack }: StaticPageProps) {
       content: (
         <>
           <p>Have questions, feedback, or want to partner with us?</p>
-          <p>Email us at: <strong>hello@numora.co.in</strong></p>
+          <p>Email us at: <strong style={{ color: 'var(--teal)' }}>hello@numora.co.in</strong></p>
           <p>We typically respond within 24 hours.</p>
         </>
       )
@@ -71,7 +71,7 @@ export function StaticPage({ pageId, onBack }: StaticPageProps) {
       content: (
         <>
           <p>Need help with your account or experiencing a bug in a simulation?</p>
-          <p>Please reach out to our support team at <strong>support@numora.co.in</strong>.</p>
+          <p>Please reach out to our support team at <strong style={{ color: 'var(--teal)' }}>support@numora.co.in</strong>.</p>
         </>
       )
     }

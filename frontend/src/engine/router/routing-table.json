@@ -1,0 +1,86 @@
+[
+  {
+    "concept": "Projectile motion",
+    "paradigm": "symbolic",
+    "integrator": "closed-form",
+    "renderer": "function_plot"
+  },
+  {
+    "concept": "Simple pendulum",
+    "paradigm": "symbolic",
+    "integrator": "semi_implicit_euler",
+    "renderer": "2d_pivot_arm"
+  },
+  {
+    "concept": "Orbital mechanics (Kepler, N-body)",
+    "paradigm": "particle",
+    "integrator": "leapfrog",
+    "renderer": "points3d"
+  },
+  {
+    "concept": "Electric/magnetic fields",
+    "paradigm": "field",
+    "integrator": "fdtd",
+    "renderer": "vector_field"
+  },
+  {
+    "concept": "Sound/water waves",
+    "paradigm": "field",
+    "integrator": "fdtd",
+    "renderer": "heatmap"
+  },
+  {
+    "concept": "Heat diffusion",
+    "paradigm": "field",
+    "integrator": "explicit_finite_difference",
+    "renderer": "heatmap"
+  },
+  {
+    "concept": "Schrödinger equation",
+    "paradigm": "field",
+    "integrator": "split_step_fourier",
+    "renderer": "probability_density_heatmap"
+  },
+  {
+    "concept": "Rigid pendulum systems, trusses",
+    "paradigm": "rigid_body",
+    "integrator": "lcp_constraint_solver",
+    "renderer": "mesh_renderer"
+  },
+  {
+    "concept": "Smoke/gas",
+    "paradigm": "fluid",
+    "integrator": "stable_fluids",
+    "renderer": "volumetric_density_map"
+  },
+  {
+    "concept": "Water surface",
+    "paradigm": "fluid",
+    "integrator": "sph",
+    "renderer": "particle_based_mesh_surface"
+  },
+  {
+    "concept": "Gas laws / entropy",
+    "paradigm": "stochastic",
+    "integrator": "monte_carlo",
+    "renderer": "particle_ensemble"
+  },
+  {
+    "concept": "Radioactive decay",
+    "paradigm": "stochastic",
+    "integrator": "poisson_process",
+    "renderer": "count_vs_time_curve"
+  },
+  {
+    "concept": "Ising model / magnetism",
+    "paradigm": "cellular_automaton",
+    "integrator": "metropolis_update",
+    "renderer": "grid_of_spins"
+  },
+  {
+    "concept": "Epidemic spread (SIR)",
+    "paradigm": "cellular_automaton",
+    "integrator": "rk4",
+    "renderer": "compartment_curves"
+  }
+]
