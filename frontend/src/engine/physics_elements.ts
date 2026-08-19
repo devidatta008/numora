@@ -101,7 +101,25 @@ export function renderAllElements(
   }
 
   for (const el of (instructions.elements || [])) {
-    const kind = el.type || el.kind;
+    let kind = el.type || el.kind || el.shape || el.object;
+    
+    // Map AI domain terms to standard geometry
+    if (kind === 'mass' || kind === 'point_mass' || kind === 'particle') kind = 'circle';
+    if (kind === 'spring' || kind === 'rod' || kind === 'string') kind = 'line';
+    if (kind === 'box' || kind === 'block') kind = 'rect';
+    if (kind === 'label') kind = 'text';
+    if (kind === 'plot') kind = 'path';
+
+    // Auto-detect by properties if kind is still unknown
+    if (!['circle', 'point', 'line', 'rect', 'text', 'path', 'function'].includes(kind)) {
+      if (el.from && el.to) kind = 'line';
+      else if (el.center && (el.r || el.radius)) kind = 'circle';
+      else if (el.origin && el.size) kind = 'rect';
+      else if (el.text || el.label) kind = 'text';
+      else if (el.formula || el.points) kind = 'path';
+      else if (el.center || el.at) kind = 'circle'; // Last resort
+    }
+
     const style = el.style || {};
     
     try {
