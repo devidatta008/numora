@@ -476,7 +476,7 @@ export default function SimulationPlayer({
   return (
     <div className="numora-player" id={`player-${spec.id}`}>
       {/* ── Orientation Overlay ─────────────────────────────────────────── */}
-      {isPortraitMobile && (
+      {isPortraitMobile && isFullscreen && (
         <div className="numora-rotate-overlay">
           <div className="numora-rotate-icon">📱</div>
           <div className="numora-rotate-title">Please Rotate Device</div>
