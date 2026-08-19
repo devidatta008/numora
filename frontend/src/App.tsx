@@ -8,6 +8,7 @@
 import { useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import SimulationPlayer, { registerScene, registerPlotScene, registerScene3D, registerDerivedFn } from './components/SimulationPlayer';
+import { ConceptCatalog } from './components/ConceptCatalog';
 import { loadConceptSpec } from './engine/schemaValidator';
 import type { ConceptSpec } from './types/conceptSpec';
 import { fetchConcepts, fetchConceptSpec, resolveQuery, extractParams, generateConcept, checkIsAdmin, type ConceptMetadata } from './api';
@@ -38,57 +39,23 @@ registerDerivedFn('ydse.computeIntensity', computeYDSEDerived);
 registerDerivedFn('calc.secantSlope', computeDerivativeDerived);
 registerDerivedFn('projectile.integrate', computeProjectileDerived);
 
-const DOMAIN_LABELS: Record<string, string> = {
-  mechanics: 'Mechanics',
-  waves_and_optics: 'Waves & Optics',
-  electromagnetism: 'EM',
-  thermodynamics: 'Thermo',
-  quantum: 'Quantum',
-  fluid_dynamics: 'Fluid Dynamics',
-  math_calculus: 'Calculus',
-  math_linear_algebra: 'Linear Algebra',
-  math_probability_stats: 'Probability',
-  math_geometry: 'Geometry',
-};
-
-const DOMAIN_ICONS: Record<string, string> = {
-  mechanics: '⚙️',
-  waves_and_optics: '🌊',
-  electromagnetism: '⚡',
-  thermodynamics: '🌡️',
-  quantum: '⚛️',
-  fluid_dynamics: '💧',
-  math_calculus: '∫',
-  math_linear_algebra: '𝕄',
-  math_probability_stats: '📊',
-  math_geometry: '△',
-};
-
 function App() {
   const [hasEntered, setHasEntered] = useState<boolean>(false);
   const [showAuth, setShowAuth] = useState<boolean>(false);
   const [concepts, setConcepts] = useState<ConceptMetadata[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [currentSpec, setCurrentSpec] = useState<ConceptSpec | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [domainFilter, setDomainFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [paramOverrides, setParamOverrides] = useState<Record<string, number | string>>({});
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [staticPage, setStaticPage] = useState<string | null>(null);
   const [isAdminView, setIsAdminView] = useState<boolean>(false);
   const [isUserAdmin, setIsUserAdmin] = useState<boolean>(false);
 
-  // Detect mobile viewport
-  const isMobile = () => window.innerWidth <= 768;
-
   const { isSignedIn, isLoaded } = useUser();
   const { getToken } = useAuth();
 
-  // ── Auth gate: only allow entry if signed in ──────────────────────────────
-  // Called by every CTA button. If Clerk hasn't loaded yet, or user isn't
-  // signed in, redirect to the auth screen instead of the simulation.
   const handleCtaClick = () => {
     if (isLoaded && isSignedIn) {
       setHasEntered(true);
@@ -97,14 +64,12 @@ function App() {
     }
   };
 
-  // If user signs out while inside the simulation, kick them back to landing
   useEffect(() => {
     if (hasEntered && isLoaded && !isSignedIn) {
       setHasEntered(false);
       setIsUserAdmin(false);
     }
     
-    // Check admin status when signed in
     if (isSignedIn && isLoaded) {
       getToken().then(token => {
         if (token) {
@@ -114,35 +79,30 @@ function App() {
     }
   }, [hasEntered, isSignedIn, isLoaded, getToken]);
 
-  useEffect(() => {
-    if (!hasEntered) return; // don't fetch until user has entered the app
-    let cancelled = false;
+  // Fetch concept catalog list when entering
+  const reloadConcepts = () => {
     getToken().then((token) => {
-      if (cancelled) return;
       fetchConcepts(token)
         .then((data) => {
-          if (cancelled) return;
           setConcepts(data);
-          if (data.length > 0) {
-            setSelectedId(data[0].id);
-          } else {
-            setIsLoading(false);
-          }
         })
         .catch((err) => {
-          if (cancelled) return;
           console.error(err);
-          setError('Failed to connect to Numora backend.');
-          setIsLoading(false);
         });
     });
-    return () => { cancelled = true; };
+  };
+
+  useEffect(() => {
+    if (!hasEntered) return;
+    reloadConcepts();
   }, [hasEntered]);
 
+  // Fetch full spec when selectedId is chosen
   useEffect(() => {
     if (!selectedId) return;
     let cancelled = false;
     setIsLoading(true);
+    setError(null);
     getToken().then((token) => {
       if (cancelled) return;
       fetchConceptSpec(selectedId, token)
@@ -168,24 +128,27 @@ function App() {
     return () => { cancelled = true; };
   }, [selectedId]);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!searchQuery.trim()) return;
+  // Execute AI resolver / generator query
+  const executeQuery = async (queryText: string) => {
+    if (!queryText.trim()) return;
     setIsLoading(true);
     setError(null);
     setParamOverrides({});
     try {
       const token = await getToken();
-      const resolveRes = await resolveQuery(searchQuery, token);
+      const resolveRes = await resolveQuery(queryText, token);
       if (resolveRes.status === 'matched' && resolveRes.concept_id) {
-        const overrides = await extractParams(resolveRes.concept_id, searchQuery, token);
+        const overrides = await extractParams(resolveRes.concept_id, queryText, token);
         setParamOverrides(overrides);
         setSelectedId(resolveRes.concept_id);
-      } else if (resolveRes.status === 'generate') {
-        const newSpec = await generateConcept(searchQuery, token);
+      } else {
+        // Trigger AI Physics Engine generator
+        const newSpec = await generateConcept(queryText, token);
         const validSpec = loadConceptSpec(newSpec);
         setCurrentSpec(validSpec);
         setSelectedId(null);
+        // Refresh catalog in background so newly persisted concept appears
+        reloadConcepts();
       }
     } catch (err) {
       setError((err as Error).message);
@@ -194,7 +157,17 @@ function App() {
     }
   };
 
+  const handleHeaderSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!searchQuery.trim()) return;
+    executeQuery(searchQuery);
+  };
 
+  const handleBackToCatalog = () => {
+    setSelectedId(null);
+    setCurrentSpec(null);
+    setError(null);
+  };
 
   if (showAuth) {
     return (
@@ -259,175 +232,123 @@ function App() {
     );
   }
 
-  const filteredConcepts = concepts.filter(
-    (c) => domainFilter === 'all' || c.domain === domainFilter,
-  );
-  const uniqueDomains = [...new Set(concepts.map((c) => c.domain))];
+  const isSimActive = Boolean(selectedId || currentSpec);
 
   return (
     <div className="napp">
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <header className="napp-header">
         <div className="napp-header-left">
-          <button
-            className="napp-sidebar-toggle"
-            onClick={() => setSidebarOpen((v) => !v)}
-            title="Toggle sidebar"
-          >
-            <span className={`napp-toggle-icon ${sidebarOpen ? 'open' : ''}`}>
-              <span /><span /><span />
-            </span>
-          </button>
           <a
             href="#"
             className="napp-logo"
-            onClick={(e) => { e.preventDefault(); setHasEntered(false); }}
+            onClick={(e) => { e.preventDefault(); handleBackToCatalog(); }}
           >
             <span className="napp-logo-mark">◉</span>
-            <span className="napp-logo-text napp-hide-mobile">Numora</span>
+            <span className="napp-logo-text">Numora</span>
           </a>
+          {isSimActive && (
+            <button
+              className="napp-btn-back-hub"
+              onClick={handleBackToCatalog}
+              title="Return to Class 11 & 12 Concept Catalog"
+            >
+              ← <span className="napp-hide-mobile">All Concepts</span>
+            </button>
+          )}
         </div>
 
-        <form className="napp-search" onSubmit={handleSearch}>
-          <div className="napp-search-inner">
-            <span className="napp-search-icon">⌖</span>
-            <input
-              type="text"
-              className="napp-search-input"
-              placeholder="Ask anything — 'projectile at 60°', 'quantum tunneling'…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            <button type="submit" className="napp-search-btn">
-              Visualize
-            </button>
-          </div>
-        </form>
+        {isSimActive && (
+          <form className="napp-search" onSubmit={handleHeaderSearch}>
+            <div className="napp-search-inner">
+              <span className="napp-search-icon">🔍</span>
+              <input
+                type="text"
+                className="napp-search-input"
+                placeholder="Ask or search concept..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              <button type="submit" className="napp-search-btn" disabled={isLoading}>
+                {isLoading ? '...' : 'Visualize'}
+              </button>
+            </div>
+          </form>
+        )}
 
         <div className="napp-header-right">
           <button
-            className="napp-btn-primary"
-            onClick={() => setHasEntered(false)}
+            className="napp-btn-outline-home"
+            onClick={() => { setHasEntered(false); handleBackToCatalog(); }}
+            title="Landing page"
           >
-            ← <span className="napp-hide-mobile">Home</span>
+            🏠 <span className="napp-hide-mobile">Home</span>
           </button>
           {isUserAdmin && (
             <button 
               className="napp-btn-outline" 
               onClick={() => setIsAdminView(true)}
-              style={{ fontSize: '13px', padding: '6px 12px', borderRadius: '8px', marginLeft: '12px' }}
+              style={{ fontSize: '13px', padding: '6px 12px', borderRadius: '8px' }}
+              title="AI Provider Settings"
             >
-              ⚙️ <span className="napp-hide-mobile">AI Settings</span>
+              ⚙️ <span className="napp-hide-mobile">AI Config</span>
             </button>
           )}
-          <div style={{ marginLeft: '12px' }}>
-            <UserButton afterSignOutUrl="/" appearance={{ elements: { userButtonAvatarBox: { width: 36, height: 36 } } }} />
+          <div className="napp-user-avatar-wrap">
+            <UserButton afterSignOutUrl="/" appearance={{ elements: { userButtonAvatarBox: { width: 34, height: 34 } } }} />
           </div>
         </div>
       </header>
 
-      {/* ── Body ────────────────────────────────────────────────────────────── */}
-      <div className="napp-body">
-        {/* Sidebar */}
-        <aside className={`napp-sidebar ${sidebarOpen ? 'open' : 'closed'}`}>
-          <div className="napp-sidebar-inner">
-            <div className="napp-sidebar-header">
-              <span className="napp-sidebar-title">Library</span>
-              <span className="napp-sidebar-count">{filteredConcepts.length}</span>
-            </div>
-
-            {/* Domain filter pills */}
-            <div className="napp-domain-pills">
-              <button
-                className={`napp-pill ${domainFilter === 'all' ? 'active' : ''}`}
-                onClick={() => setDomainFilter('all')}
-              >
-                All
-              </button>
-              {uniqueDomains.map((d) => (
-                <button
-                  key={d}
-                  className={`napp-pill ${domainFilter === d ? 'active' : ''}`}
-                  onClick={() => setDomainFilter(d)}
-                  title={DOMAIN_LABELS[d] ?? d}
-                >
-                  <span>{DOMAIN_ICONS[d] ?? '●'}</span>
-                  <span>{DOMAIN_LABELS[d] ?? d}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Concept cards */}
-            <div className="napp-concept-list">
-              {filteredConcepts.map((concept) => (
-                <button
-                  key={concept.id}
-                  id={`nav-${concept.id}`}
-                  className={`napp-concept-card ${concept.id === selectedId ? 'active' : ''}`}
-                  onClick={() => {
-                    setParamOverrides({});
-                    setSelectedId(concept.id);
-                    // Auto-close sidebar on mobile after selection
-                    if (isMobile()) setSidebarOpen(false);
-                  }}
-                >
-                  <span className="napp-card-icon">
-                    {DOMAIN_ICONS[concept.domain] ?? '◈'}
-                  </span>
-                  <span className="napp-card-body">
-                    <span className="napp-card-label">
-                      {DOMAIN_LABELS[concept.domain] ?? concept.domain}
-                    </span>
-                    <span className="napp-card-title">{concept.title}</span>
-                  </span>
-                  {concept.id === selectedId && (
-                    <span className="napp-card-active-dot" />
-                  )}
-                </button>
-              ))}
-            </div>
+      {/* ── Main Body ────────────────────────────────────────────────────────── */}
+      <main className="napp-main-hub">
+        {isLoading && !isSimActive ? (
+          <div className="napp-state">
+            <div className="napp-spinner" />
+            <p className="napp-state-text">Physics Engine synthesizing simulation...</p>
           </div>
-        </aside>
-
-        {/* Mobile overlay — closes sidebar when tapped */}
-        {sidebarOpen && (
-          <div
-            className="napp-sidebar-overlay"
-            onClick={() => setSidebarOpen(false)}
-            aria-hidden
-          />
-        )}
-
-        {/* Main content */}
-        <main className="napp-main">
-          {isLoading ? (
-            <div className="napp-state">
-              <div className="napp-spinner" />
-              <p className="napp-state-text">Loading simulation…</p>
-            </div>
-          ) : error ? (
-            <div className="napp-state napp-state-error">
-              <div className="napp-error-icon">⚠</div>
-              <p className="napp-state-text">{error}</p>
+        ) : error ? (
+          <div className="napp-state napp-state-error">
+            <div className="napp-error-icon">⚠</div>
+            <p className="napp-state-text">{error}</p>
+            <div style={{ display: 'flex', gap: '12px' }}>
               <button
                 className="napp-btn-primary"
+                onClick={handleBackToCatalog}
+              >
+                ← Back to Catalog
+              </button>
+              <button
+                className="napp-btn-outline"
                 onClick={() => setError(null)}
               >
                 Dismiss
               </button>
             </div>
-          ) : currentSpec ? (
-            <div className="napp-player-wrap">
+          </div>
+        ) : isSimActive ? (
+          <div className="napp-player-wrap">
+            {isLoading ? (
+              <div className="napp-state">
+                <div className="napp-spinner" />
+                <p className="napp-state-text">Loading simulation spec...</p>
+              </div>
+            ) : currentSpec ? (
               <SimulationPlayer spec={currentSpec} initialParams={paramOverrides} />
-            </div>
-          ) : (
-            <div className="napp-state">
-              <div className="napp-empty-icon">◎</div>
-              <p className="napp-state-text">No concepts found in the library.</p>
-            </div>
-          )}
-        </main>
-      </div>
+            ) : null}
+          </div>
+        ) : (
+          <ConceptCatalog
+            concepts={concepts}
+            onSelectConcept={(id) => {
+              setParamOverrides({});
+              setSelectedId(id);
+            }}
+            onSearchQuery={(q) => executeQuery(q)}
+            isSearching={isLoading}
+          />
+        )}
+      </main>
 
       {/* ── Footer ──────────────────────────────────────────────────────────── */}
       <footer className="napp-footer">
@@ -435,7 +356,7 @@ function App() {
           <div className="napp-footer-brand">
             <span className="napp-footer-logo">◉ Numora</span>
             <span className="napp-footer-tagline">
-              Physics & Math Simulations — v0.3.0
+              Class 11 & 12 Interactive Physics & Mathematics
             </span>
           </div>
           <nav className="napp-footer-links">
@@ -445,7 +366,7 @@ function App() {
             <a href="#" onClick={(e) => { e.preventDefault(); setStaticPage('contact'); }}>Contact</a>
           </nav>
           <span className="napp-footer-copy">
-            © 2026 Numora. Built with ♥ & physics.
+            © 2026 Numora. Interactive Physics Engine.
           </span>
         </div>
       </footer>

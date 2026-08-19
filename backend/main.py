@@ -282,13 +282,28 @@ def extract_params(request: Request, concept_id: str, req: ExtractRequest, db: S
         raise HTTPException(status_code=500, detail="Parameter extraction failed. Please try again.")
 
 @app.post("/api/generate")
-@limiter.limit("5/minute")
-def generate_simulation(request: Request, req: ResolveRequest, token=Depends(verify_token)):
+@limiter.limit("10/minute")
+def generate_simulation(request: Request, req: ResolveRequest, db: Session = Depends(get_db), token=Depends(verify_token)):
     """
-    Generates a brand new concept spec JSON based on the natural language query.
+    Generates a brand new concept spec JSON based on the natural language query,
+    and automatically persists it to the database so future queries reuse it instantly (0 tokens).
     """
     try:
         spec = ai_service.generate_concept(req.query)
+        if isinstance(spec, dict) and "id" in spec and "title" in spec:
+            concept_id = spec["id"]
+            existing = db.query(models.ConceptModel).filter(models.ConceptModel.id == concept_id).first()
+            if not existing:
+                new_concept = models.ConceptModel(
+                    id=concept_id,
+                    title=spec.get("title", "Simulation"),
+                    domain=spec.get("domain", "mechanics"),
+                    difficulty=spec.get("difficulty", "intermediate"),
+                    spec_json=spec,
+                )
+                db.add(new_concept)
+                db.commit()
+                logger.info("Persisted new AI-generated concept '%s' to database", concept_id)
         return {"concept": spec}
     except Exception as e:
         logger.exception("Simulation generation failed for query: %s", req.query[:100])
