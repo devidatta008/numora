@@ -1,83 +1,140 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://numora.dev/schemas/conceptSpec.schema.json",
-  "title": "Numora Concept Spec (Engine v2)",
+  "title": "Numora Concept Spec",
   "description": "Schema for a single teachable physics or math concept in Numora. Every concept — curated or AI-generated — must conform to this contract.",
   "type": "object",
   "required": [
-    "concept",
+    "id",
+    "title",
     "domain",
-    "paradigm",
-    "state_variables",
-    "governing_equation",
-    "parameters",
-    "recommended_integrator",
-    "recommended_renderer"
+    "difficulty",
+    "short_description",
+    "variables",
+    "derived_quantities",
+    "governing_equations",
+    "render",
+    "simulation",
+    "controls",
+    "narration",
+    "validation"
   ],
-  "additionalProperties": false,
+  "additionalProperties": true,
   "properties": {
-    "concept": {
+    "id": {
       "type": "string",
-      "description": "Human-readable title or identifier of the concept (e.g. 'simple pendulum')."
+      "description": "Unique slug identifier (e.g. 'simple_pendulum')."
+    },
+    "title": {
+      "type": "string",
+      "description": "Human-readable concept title."
     },
     "domain": {
       "type": "string",
-      "description": "Taxonomy domain (e.g. 'classical_mechanics')."
+      "description": "Taxonomy domain (e.g. 'mechanics', 'waves_and_optics')."
     },
-    "paradigm": {
+    "difficulty": {
       "type": "string",
-      "enum": [
-        "symbolic",
-        "particle",
-        "field",
-        "rigid_body",
-        "fluid",
-        "stochastic",
-        "cellular_automaton"
-      ],
-      "description": "Simulation paradigm used by the Domain Router."
+      "enum": ["beginner", "intermediate", "advanced"]
     },
-    "state_variables": {
+    "short_description": {
+      "type": "string",
+      "description": "One-sentence description of the concept."
+    },
+    "variables": {
       "type": "array",
-      "items": { "type": "string" },
-      "description": "Names of variables in the state vector."
+      "description": "User-controllable variables with ranges and default values.",
+      "items": { "$ref": "#/definitions/Variable" }
     },
-    "governing_equation": {
-      "type": "string",
-      "description": "Primary equation string or LaTeX representation."
+    "derived_quantities": {
+      "type": "array",
+      "description": "Quantities derived from variables via formulas.",
+      "items": { "$ref": "#/definitions/DerivedQuantity" }
     },
-    "parameters": {
+    "governing_equations": {
+      "type": "array",
+      "description": "Key governing equations for this concept.",
+      "items": { "$ref": "#/definitions/GoverningEquation" }
+    },
+    "render": {
       "type": "object",
-      "patternProperties": {
-        "^[a-zA-Z0-9_]+$": { "$ref": "#/definitions/Parameter" }
-      },
-      "additionalProperties": false,
-      "description": "User-controllable parameters that drive the simulation."
+      "required": ["type", "scene"],
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["canvas_2d", "plot", "webgl3d"]
+        },
+        "scene": {
+          "type": "string",
+          "description": "Scene module key (e.g. 'genericScene', 'pendulumScene')."
+        },
+        "layers": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
     },
-    "boundary_conditions": {
-      "type": ["object", "null"],
-      "description": "Optional boundary conditions for PDEs."
+    "simulation": {
+      "type": "object",
+      "required": ["type", "time_dependent"],
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["analytic", "integrated"]
+        },
+        "time_dependent": { "type": "boolean" },
+        "update_fn_ref": { "type": "string" }
+      }
     },
-    "recommended_integrator": {
-      "type": "string",
-      "description": "Recommended numerical integrator (e.g. 'rk4', 'leapfrog', 'fdtd')."
-    },
-    "recommended_renderer": {
-      "type": "string",
-      "description": "Recommended renderer type (e.g. '2d_pivot_arm', 'points3d', 'heatmap')."
-    },
-    "time_scale": {
-      "type": "string",
-      "description": "Simulation time scale (e.g. 'seconds')."
-    },
-    "notes": {
-      "type": "string",
-      "description": "Notes for stability or domain limits."
+    "controls": {
+      "type": "array",
+      "description": "List of variable IDs exposed as controls.",
+      "items": { "type": "string" }
     },
     "narration": {
       "type": "array",
-      "items": { "type": "string" },
-      "description": "Sequenced pedagogical narration lines."
+      "description": "Sequenced pedagogical narration lines.",
+      "items": { "type": "string" }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "conserved_quantities": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "dimensional_checks": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "sanity_ranges": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    },
+    "render_instructions": {
+      "type": "object",
+      "description": "Structured rendering directives for AI-generated concepts.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["canvas_2d", "plot"]
+        },
+        "coordinate_system": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "background": { "type": "string" },
+        "elements": {
+          "type": "array",
+          "items": { "type": "object", "additionalProperties": true }
+        }
+      }
     },
     "tags": {
       "type": "array",
@@ -85,19 +142,48 @@
     }
   },
   "definitions": {
-    "Parameter": {
+    "Variable": {
       "type": "object",
-      "required": ["default", "unit", "range"],
-      "additionalProperties": false,
+      "required": ["id", "label", "default", "control"],
+      "additionalProperties": true,
       "properties": {
-        "default": { "type": "number" },
+        "id": { "type": "string" },
+        "symbol": { "type": "string" },
+        "label": { "type": "string" },
         "unit": { "type": "string" },
-        "range": {
+        "default": {},
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number" },
+        "control": {
+          "type": "string",
+          "enum": ["slider", "dropdown", "toggle", "number_input"]
+        },
+        "options": {
           "type": "array",
-          "items": { "type": "number" },
-          "minItems": 2,
-          "maxItems": 2
+          "items": { "type": "string" }
         }
+      }
+    },
+    "DerivedQuantity": {
+      "type": "object",
+      "required": ["id", "formula"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string" },
+        "symbol": { "type": "string" },
+        "formula": { "type": "string" },
+        "unit": { "type": "string" },
+        "explanation": { "type": "string" }
+      }
+    },
+    "GoverningEquation": {
+      "type": "object",
+      "required": ["name", "latex"],
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string" },
+        "latex": { "type": "string" }
       }
     }
   }
