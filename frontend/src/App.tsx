@@ -284,7 +284,7 @@ function App() {
             onClick={(e) => { e.preventDefault(); setHasEntered(false); }}
           >
             <span className="napp-logo-mark">◉</span>
-            <span className="napp-logo-text">Numora</span>
+            <span className="napp-logo-text napp-hide-mobile">Numora</span>
           </a>
         </div>
 
@@ -309,7 +309,7 @@ function App() {
             className="napp-btn-primary"
             onClick={() => setHasEntered(false)}
           >
-            ← Home
+            ← <span className="napp-hide-mobile">Home</span>
           </button>
           {isUserAdmin && (
             <button 
@@ -317,7 +317,7 @@ function App() {
               onClick={() => setIsAdminView(true)}
               style={{ fontSize: '13px', padding: '6px 12px', borderRadius: '8px', marginLeft: '12px' }}
             >
-              ⚙️ AI Settings
+              ⚙️ <span className="napp-hide-mobile">AI Settings</span>
             </button>
           )}
           <div style={{ marginLeft: '12px' }}>
