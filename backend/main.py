@@ -65,9 +65,15 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # ─── CORS ────────────────────────────────────────────────────────────────────
 
 # Allow configuring origins via env var for production
-_default_origins = ["http://localhost:5173", "http://localhost:3000"]
+_default_origins = [
+    "http://localhost:5173",
+    "http://localhost:3000",
+    "https://numora.co.in",
+    "https://www.numora.co.in",
+]
 _env_origins = os.environ.get("CORS_ORIGINS", "")
-ALLOWED_ORIGINS = [o.strip() for o in _env_origins.split(",") if o.strip()] if _env_origins else _default_origins
+_extra_origins = [o.strip() for o in _env_origins.split(",") if o.strip()] if _env_origins else []
+ALLOWED_ORIGINS = list(set(_default_origins + _extra_origins))
 
 app.add_middleware(
     CORSMiddleware,
