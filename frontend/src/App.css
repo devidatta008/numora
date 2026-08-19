@@ -2419,19 +2419,6 @@ input[type="range"]::-moz-range-thumb {
   z-index: 0;
 }
 
-/* Canvas hint */
-.rh-canvas-hint {
-  position: absolute;
-  bottom: 28px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--t-dim);
-  letter-spacing: 0.5px;
-  animation: float 3.5s ease-in-out infinite;
-  z-index: 5;
-}
 
 /* Love flash */
 .rh-love-flash {

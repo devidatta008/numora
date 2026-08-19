@@ -498,8 +498,6 @@ export function RobotHero({
               >♥</motion.div>
             )}
           </AnimatePresence>
-
-          <div className="rh-canvas-hint">Click me ♥</div>
         </motion.div>
       </div>
 
