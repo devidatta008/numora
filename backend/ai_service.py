@@ -567,11 +567,13 @@ def _fix_common_issues(spec: Dict[str, Any]) -> Dict[str, Any]:
             "dimensional_checks": [],
             "sanity_ranges": []
         }
-    else:
-        for key in ["conserved_quantities", "dimensional_checks", "sanity_ranges"]:
-            if key not in spec["validation"] or not isinstance(spec["validation"][key], list):
-                spec["validation"][key] = []
-    
+    # Ensure render_instructions background is dark scientific theme
+    if "render_instructions" in spec and isinstance(spec["render_instructions"], dict):
+        ri = spec["render_instructions"]
+        bg = str(ri.get("background", "")).lower()
+        if not bg or bg.startswith("#f") or bg.startswith("#e") or bg.startswith("#d") or any(k in bg for k in ["pink", "white", "magenta", "red", "yellow"]):
+            ri["background"] = "#0a0e17"
+            
     return spec
 
 

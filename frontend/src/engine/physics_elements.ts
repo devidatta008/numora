@@ -1101,10 +1101,24 @@ export function renderAllElements(
     }
   }
 
+  let safeBackground = instructions.background || '#0a0e17';
+  const lowerBg = safeBackground.toLowerCase();
+  if (
+    safeBackground.startsWith('#f') ||
+    safeBackground.startsWith('#e') ||
+    safeBackground.startsWith('#d') ||
+    lowerBg.includes('pink') ||
+    lowerBg.includes('white') ||
+    lowerBg.includes('magenta') ||
+    lowerBg.includes('rgb(255')
+  ) {
+    safeBackground = '#0a0e17';
+  }
+
   return {
     shapes,
     bounds,
-    background: instructions.background || '#0a0e17',
+    background: safeBackground,
   };
 }
 
