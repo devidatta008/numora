@@ -1,4 +1,4 @@
-import { Shape } from '../../../types/conceptSpec';
+import type { Shape } from '../../../types/conceptSpec';
 
 export interface RenderInstructionElement {
   type: string;
@@ -11,10 +11,10 @@ export interface CoordinateSystem {
 }
 
 export function renderFunctionCurve(
-  element: RenderInstructionElement,
-  params: Record<string, number>,
-  coordSys: CoordinateSystem,
-  colorIndex: number
+  _element: RenderInstructionElement,
+  _params: Record<string, number>,
+  _coordSys: CoordinateSystem,
+  _colorIndex: number
 ): Shape[] {
   const shapes: Shape[] = [];
   // Stub: Uses evaluateOverRange from symbolic/evaluator.ts

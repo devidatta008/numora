@@ -7,7 +7,7 @@
  */
 
 import type { FrameDescription, Shape, SceneModule } from '../types/conceptSpec';
-import { integrateTrajectory } from '../engine/rk4';
+import { integrateTrajectory } from '../engine/solvers/particle/integrators/rk4';
 
 const WORLD_W = 100;
 const WORLD_H = 60;

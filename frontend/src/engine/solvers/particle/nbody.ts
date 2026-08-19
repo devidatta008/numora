@@ -6,15 +6,12 @@ export interface ParticleState {
 }
 
 export class NBodySolver {
-  private G: number;
-  private integrator: 'euler' | 'leapfrog' | 'verlet' | 'rk4';
-
-  constructor(config: { G?: number; integrator?: 'euler' | 'leapfrog' | 'verlet' | 'rk4' }) {
-    this.G = config.G || 1.0;
-    this.integrator = config.integrator || 'leapfrog';
+  constructor(_config: { G?: number; integrator?: 'euler' | 'leapfrog' | 'verlet' | 'rk4' }) {
+    // G = _config.G ?? 6.674e-11  — reserved for full implementation
+    // integrator = _config.integrator ?? 'leapfrog'
   }
 
-  public step(state: ParticleState, dt: number): ParticleState {
+  public step(state: ParticleState, _dt: number): ParticleState {
     // Stub: compute forces and integrate
     return state; // Returns updated state
   }

@@ -1,6 +1,6 @@
 import type { Scene3DModule } from '../types/conceptSpec';
 import type { Shape3D } from '../components/renderers/WebGL3DRenderer';
-import { rk4Step } from '../engine/rk4';
+import { rk4Step } from '../engine/solvers/particle/integrators/rk4';
 
 export const orbitalMotionScene: Scene3DModule = {
   computeFrame(params, t) {

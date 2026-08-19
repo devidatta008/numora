@@ -1,5 +1,5 @@
-import { Shape } from '../../../types/conceptSpec';
-import { ParticleState } from '../../solvers/particle/nbody';
+import type { Shape } from '../../../types/conceptSpec';
+import type { ParticleState } from '../../solvers/particle/nbody';
 
 export function renderPoints2D(state: ParticleState): Shape[] {
   const shapes: Shape[] = [];

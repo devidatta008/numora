@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Shape } from '../../../types/conceptSpec';
+import type { Shape } from '../../types/conceptSpec';
 
 interface SimulationCanvasProps {
   shapes: Shape[];
@@ -35,9 +35,9 @@ export const SimulationCanvas: React.FC<SimulationCanvasProps> = ({
 
     // Render shapes
     for (const shape of shapes) {
-      if (shape.kind === 'circle' && shape.at) {
+      if (shape.kind === 'circle') {
         ctx.beginPath();
-        ctx.arc(shape.at[0] * 50, shape.at[1] * 50, shape.radius || 5, 0, 2 * Math.PI);
+        ctx.arc(shape.center[0] * 50, shape.center[1] * 50, shape.r || 5, 0, 2 * Math.PI);
         if (shape.style?.fill) {
           ctx.fillStyle = shape.style.fill;
           ctx.fill();

@@ -5,13 +5,11 @@ export interface FieldState {
 }
 
 export class FDTDSolver {
-  private c: number;
-
-  constructor(config: { c?: number }) {
-    this.c = config.c || 1.0;
+  constructor(_config: { c?: number }) {
+    // c = _config.c ?? 1.0  — reserved for full implementation
   }
 
-  public step(state: FieldState, dt: number): FieldState {
+  public step(state: FieldState, _dt: number): FieldState {
     // Stub: update field grid using Finite-Difference Time-Domain
     return state;
   }

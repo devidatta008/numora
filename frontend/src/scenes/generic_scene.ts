@@ -22,7 +22,7 @@
 
 import type { SceneModule, PlotSceneModule } from '../types/conceptSpec';
 import { renderAllElements, type RenderInstructions } from '../engine/physics_elements';
-import { evaluateOverRange } from '../engine/formulaEvaluator';
+import { evaluateOverRange } from '../engine/solvers/symbolic/evaluator';
 
 // ─── Canvas 2D Generic Scene ────────────────────────────────────────────────
 
@@ -131,7 +131,7 @@ export const genericScene: SceneModule = {
           bounds[1] = yMin;
           bounds[3] = yMax;
 
-          const points: [number, number][] = x.map((xi, i) => [xi, y[i]]);
+          const points: [number, number][] = x.map((xi: number, i: number) => [xi, y[i]] as [number, number]);
           const color = colors[curveIndex % colors.length];
 
           shapes.push({

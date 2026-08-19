@@ -23,7 +23,7 @@ import SliderControl from './controls/SliderControl';
 import DropdownControl from './controls/DropdownControl';
 
 import FormulaPanel from './FormulaPanel';
-import { evaluate as evaluateFormula } from '../engine/formulaEvaluator';
+import { evaluate as evaluateFormula } from '../engine/solvers/symbolic/evaluator';
 
 // ─── Scene Registry ───────────────────────────────────────────────────────────
 
