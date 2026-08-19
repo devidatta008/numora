@@ -69,6 +69,8 @@ body {
   color: var(--c-text);
   line-height: 1.6;
   min-height: 100vh;
+  overscroll-behavior-y: none; /* Prevent pull-to-refresh on mobile */
+  -webkit-overflow-scrolling: touch;
 }
 
 #root { min-height: 100vh; }
@@ -2366,4 +2368,79 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   .auth-pane-form {
     padding: 70px 14px 32px;
   }
+
+  /* ─── Premium Mobile Optimizations ─── */
+  .napp-btn-primary, .napp-btn-outline, .numora-btn, .napp-pill {
+    min-height: 44px; /* Minimum Apple HIG touch target size */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  
+  .napp-sidebar {
+    position: fixed;
+    top: var(--header-h);
+    bottom: 0;
+    left: 0;
+    z-index: 90;
+    background: rgba(220, 220, 220, 0.95);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-right: none;
+    box-shadow: 4px 0 24px rgba(0,0,0,0.15);
+  }
+
+  .napp-search-inner {
+    height: 44px;
+  }
+  
+  .napp-concept-list {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch; /* Momentum scrolling */
+  }
+}
+
+/* ─── Force Landscape Overlay ─── */
+.numora-rotate-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1000;
+  background: rgba(200, 200, 200, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  color: var(--c-text);
+  animation: fadeIn 0.4s ease;
+}
+
+.numora-rotate-icon {
+  font-size: 48px;
+  margin-bottom: 16px;
+  animation: rotatePhone 2s infinite ease-in-out;
+}
+
+@keyframes rotatePhone {
+  0% { transform: rotate(0deg); }
+  50% { transform: rotate(-90deg); }
+  100% { transform: rotate(-90deg); }
+}
+
+.numora-rotate-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.numora-rotate-text {
+  font-size: 15px;
+  color: var(--c-text-2);
+  max-width: 280px;
 }

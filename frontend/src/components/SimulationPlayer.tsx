@@ -98,6 +98,33 @@ export default function SimulationPlayer({
   const [isPlaying, setIsPlaying] = useState(false);
   const [simTime, setSimTime] = useState(0);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  
+  // ── Device Orientation ───────────────────────────────────────────────────
+  const [isPortraitMobile, setIsPortraitMobile] = useState(false);
+
+  useEffect(() => {
+    const checkOrientation = () => {
+      const isMobile = window.innerWidth <= 768 || window.innerHeight <= 768;
+      const isPortrait = window.innerHeight > window.innerWidth;
+      setIsPortraitMobile(isMobile && isPortrait);
+    };
+
+    checkOrientation();
+    window.addEventListener('resize', checkOrientation);
+    window.addEventListener('orientationchange', checkOrientation);
+
+    // Try to lock orientation if API is available
+    if (screen.orientation && (screen.orientation as any).lock) {
+      (screen.orientation as any).lock('landscape').catch(() => {
+        // Ignore, as many browsers block this without user interaction or if not fullscreen/PWA
+      });
+    }
+
+    return () => {
+      window.removeEventListener('resize', checkOrientation);
+      window.removeEventListener('orientationchange', checkOrientation);
+    };
+  }, []);
   const animFrameRef = useRef<number>(0);
   const lastTimestampRef = useRef<number>(0);
 
@@ -448,6 +475,15 @@ export default function SimulationPlayer({
 
   return (
     <div className="numora-player" id={`player-${spec.id}`}>
+      {/* ── Orientation Overlay ─────────────────────────────────────────── */}
+      {isPortraitMobile && (
+        <div className="numora-rotate-overlay">
+          <div className="numora-rotate-icon">📱</div>
+          <div className="numora-rotate-title">Please Rotate Device</div>
+          <div className="numora-rotate-text">Simulations require landscape orientation for the best experience.</div>
+        </div>
+      )}
+
       {/* ── Header ──────────────────────────────────────────────────────── */}
       <div className="numora-player-header">
         <div className="numora-player-title-block">
