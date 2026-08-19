@@ -3011,6 +3011,8 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   flex-direction: column;
   gap: 24px;
   animation: fadeIn 300ms ease-out forwards;
+  max-width: 900px;
+  margin: 0 auto;
 }
 
 @keyframes fadeIn {
@@ -3086,6 +3088,11 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   color: #fff;
   overflow-x: auto;
   border: 1px solid rgba(0, 255, 198, 0.2);
+}
+
+.card-formula-box .katex {
+  color: #00ffc6 !important;
+  font-size: 1.15em;
 }
 
 .card-badges {
