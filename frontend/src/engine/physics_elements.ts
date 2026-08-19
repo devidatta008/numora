@@ -58,6 +58,24 @@ function safeEval(val: any, params: Record<string, number>): any {
   return val;
 }
 
+function safeEvalNumber(val: any, params: Record<string, number>, fallback: number = 0): number {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : fallback;
+  if (typeof val === 'string') {
+    const num = parseFloat(val);
+    if (!isNaN(num) && num.toString() === val.trim()) return num;
+    const evaluated = evaluate(val, params);
+    if (Number.isFinite(evaluated)) return evaluated;
+  }
+  return fallback;
+}
+
+function safeEvalCoord(val: any, params: Record<string, number>): [number, number] {
+  if (Array.isArray(val) && val.length === 2) {
+    return [safeEvalNumber(val[0], params), safeEvalNumber(val[1], params)];
+  }
+  return [0, 0];
+}
+
 /**
  * renderAllElements — interprets a RenderInstructions object and
  * produces a list of renderable shapes for the SimulationPlayer canvas.
@@ -88,18 +106,18 @@ export function renderAllElements(
     
     try {
       if (kind === 'circle' || kind === 'point') {
-        const center = safeEval(el.center || el.at || [0, 0], evalParams);
-        const r = safeEval(el.r || el.radius || 2, evalParams);
+        const center = safeEvalCoord(el.center || el.at || [0, 0], evalParams);
+        const r = safeEvalNumber(el.r || el.radius || 2, evalParams);
         shapes.push({ kind: 'circle', center, r, style });
       } 
       else if (kind === 'line') {
-        const from = safeEval(el.from || el.start || [0, 0], evalParams);
-        const to = safeEval(el.to || el.end || [0, 0], evalParams);
+        const from = safeEvalCoord(el.from || el.start || [0, 0], evalParams);
+        const to = safeEvalCoord(el.to || el.end || [0, 0], evalParams);
         shapes.push({ kind: 'line', from, to, style });
       } 
       else if (kind === 'rect') {
-        const origin = safeEval(el.origin || el.pos || [0, 0], evalParams);
-        const size = safeEval(el.size || [10, 10], evalParams);
+        const origin = safeEvalCoord(el.origin || el.pos || [0, 0], evalParams);
+        const size = safeEvalCoord(el.size || [10, 10], evalParams);
         shapes.push({ kind: 'rect', origin, size, style });
       } 
       else if (kind === 'text') {

@@ -292,15 +292,16 @@ function evaluateAST(node: ASTNode, params: Record<string, number>): number {
 
     case 'variable': {
       const val = params[node.name];
-      if (val === undefined) {
-        // Check case-insensitive
-        const lower = node.name.toLowerCase();
-        for (const [k, v] of Object.entries(params)) {
-          if (k.toLowerCase() === lower) return v;
-        }
-        return NaN;
+      if (val !== undefined) return val;
+      
+      const lower = node.name.toLowerCase();
+      // Prefix/Suffix matching
+      for (const [k, v] of Object.entries(params)) {
+        if (k.toLowerCase() === lower) return v;
+        if (k.toLowerCase().startsWith(lower) || k.toLowerCase().endsWith(lower)) return v;
+        if (lower.startsWith(k.toLowerCase())) return v;
       }
-      return val;
+      return NaN;
     }
 
     case 'unary': {
