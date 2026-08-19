@@ -1,4 +1,3 @@
-import React from "react";
 import { motion } from "framer-motion";
 import { ImageStreamHero } from "./image-stream-hero";
 import { ArrowRight, Sparkles, Code2, PlaySquare } from "lucide-react";
