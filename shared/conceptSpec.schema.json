@@ -71,7 +71,7 @@
         },
         "layers": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {}
         }
       }
     },
@@ -108,12 +108,9 @@
         },
         "dimensional_checks": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {}
         },
-        "sanity_ranges": {
-          "type": "object",
-          "additionalProperties": true
-        }
+        "sanity_ranges": {}
       }
     },
     "render_instructions": {
