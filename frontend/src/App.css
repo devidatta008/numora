@@ -2853,36 +2853,41 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   cursor: not-allowed;
 }
 
-/* ─── Filter Tabs ────────────────────────────────────────────────────────── */
-.catalog-filter-tabs {
+/* ─── Subject Toggle ───────────────────────────────────────────────────────── */
+.catalog-subject-toggle {
   display: flex;
-  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.4);
+  backdrop-filter: blur(8px);
+  padding: 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
   gap: 8px;
   justify-content: center;
+  max-width: 400px;
+  margin: 0 auto;
 }
 
-.catalog-tab {
-  background: rgba(255, 255, 255, 0.5);
-  border: 1px solid var(--c-border);
-  padding: 8px 16px;
+.subject-toggle-btn {
+  flex: 1;
+  background: transparent;
+  border: none;
+  padding: 10px 24px;
   border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--c-text-2);
   cursor: pointer;
-  transition: all 160ms var(--ease);
+  transition: all 200ms var(--ease);
 }
 
-.catalog-tab:hover {
-  background: rgba(255, 255, 255, 0.9);
-  border-color: var(--c-border-strong);
+.subject-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.7);
 }
 
-.catalog-tab.active {
+.subject-toggle-btn.active {
   background: #111111;
   color: #00ffc6;
-  border-color: #111111;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
 }
 
 /* ─── Chapter Sections & Cards ───────────────────────────────────────────── */
@@ -3153,24 +3158,29 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
     font-size: 13px;
   }
   
-  .catalog-cards-grid {
+  .chapter-tiles-grid {
     grid-template-columns: 1fr;
+    gap: 12px;
   }
   
-  .catalog-filter-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 4px;
-    justify-content: flex-start;
+  .catalog-subject-toggle {
+    max-width: 100%;
+    width: 100%;
   }
-  .catalog-filter-tabs::-webkit-scrollbar {
-    display: none;
+  
+  .subject-toggle-btn {
+    padding: 8px 16px;
+    font-size: 13px;
   }
-  .catalog-tab {
-    font-size: 12px;
-    padding: 6px 14px;
-    white-space: nowrap;
+  
+  .concept-detail-card {
+    padding: 16px;
+    gap: 12px;
+  }
+  
+  .btn-liquid-glass {
+    padding: 10px 20px;
+    font-size: 14px;
   }
 }
 

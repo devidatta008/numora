@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import type { ConceptMetadata } from '../api';
+import KaTeXBlock from './KaTeXBlock';
 
 export interface CurriculumItem {
   id?: string; // If matched to pre-seeded concept ID
@@ -296,7 +297,8 @@ export const ConceptCatalog: React.FC<ConceptCatalogProps> = ({
   isSearching = false,
 }) => {
   const [searchInput, setSearchInput] = useState('');
-  const [activeFilter, setActiveFilter] = useState<'all' | '11-phys' | '12-phys' | '11-math' | '12-math'>('all');
+  const [activeSubject, setActiveSubject] = useState<'Physics' | 'Mathematics'>('Physics');
+  const [expandedChapterKey, setExpandedChapterKey] = useState<string | null>(null);
 
   // Match backend concepts with curriculum
   const backendConceptMap = useMemo(() => {
@@ -307,11 +309,8 @@ export const ConceptCatalog: React.FC<ConceptCatalogProps> = ({
 
   const filteredCurriculum = useMemo(() => {
     return CURRICULUM_DATA.filter(item => {
-      // Filter tab
-      if (activeFilter === '11-phys' && !(item.classLevel === '11' && item.subject === 'Physics')) return false;
-      if (activeFilter === '12-phys' && !(item.classLevel === '12' && item.subject === 'Physics')) return false;
-      if (activeFilter === '11-math' && !(item.classLevel === '11' && item.subject === 'Mathematics')) return false;
-      if (activeFilter === '12-math' && !(item.classLevel === '12' && item.subject === 'Mathematics')) return false;
+      // Filter by subject
+      if (item.subject !== activeSubject) return false;
 
       // Text search
       if (searchInput.trim()) {
@@ -325,7 +324,7 @@ export const ConceptCatalog: React.FC<ConceptCatalogProps> = ({
 
       return true;
     });
-  }, [activeFilter, searchInput]);
+  }, [activeSubject, searchInput]);
 
   // Group filtered items by Chapter
   const groupedChapters = useMemo(() => {
@@ -404,41 +403,23 @@ export const ConceptCatalog: React.FC<ConceptCatalogProps> = ({
         </form>
 
         {/* Curriculum Switcher Tabs */}
-        <div className="catalog-filter-tabs">
+        <div className="catalog-subject-toggle">
           <button
-            className={`catalog-tab ${activeFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('all')}
+            className={`subject-toggle-btn ${activeSubject === 'Physics' ? 'active' : ''}`}
+            onClick={() => { setActiveSubject('Physics'); setExpandedChapterKey(null); }}
           >
-            📚 All ({CURRICULUM_DATA.length})
+            ⚙️ Physics
           </button>
           <button
-            className={`catalog-tab ${activeFilter === '11-phys' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('11-phys')}
+            className={`subject-toggle-btn ${activeSubject === 'Mathematics' ? 'active' : ''}`}
+            onClick={() => { setActiveSubject('Mathematics'); setExpandedChapterKey(null); }}
           >
-            ⚙️ Class 11 Physics
-          </button>
-          <button
-            className={`catalog-tab ${activeFilter === '12-phys' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('12-phys')}
-          >
-            ⚡ Class 12 Physics
-          </button>
-          <button
-            className={`catalog-tab ${activeFilter === '11-math' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('11-math')}
-          >
-            📐 Class 11 Math
-          </button>
-          <button
-            className={`catalog-tab ${activeFilter === '12-math' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('12-math')}
-          >
-            📈 Class 12 Math
+            📐 Mathematics
           </button>
         </div>
       </div>
 
-      {/* ── Chapter-wise Listing Grid ────────────────────────────────────────── */}
+      {/* ── Chapter Grid or Concept Detail View ────────────────────────────────────────── */}
       <div className="numora-catalog-content">
         {Object.keys(groupedChapters).length === 0 ? (
           <div className="catalog-empty-state">
@@ -452,53 +433,77 @@ export const ConceptCatalog: React.FC<ConceptCatalogProps> = ({
               ⚡ Generate Simulation for "{searchInput}"
             </button>
           </div>
-        ) : (
-          Object.entries(groupedChapters).map(([chapterName, items]) => (
-            <div key={chapterName} className="catalog-chapter-section">
-              <div className="chapter-section-header">
-                <span className="chapter-indicator">◈</span>
-                <h2 className="chapter-title">{chapterName}</h2>
-                <span className="chapter-count">{items.length} {items.length === 1 ? 'concept' : 'concepts'}</span>
-              </div>
-
-              <div className="catalog-cards-grid">
-                {items.map((item, idx) => {
-                  const isPreloaded = !!(item.id && backendConceptMap.has(item.id));
-                  return (
-                    <div
-                      key={idx}
-                      className={`catalog-concept-card ${isPreloaded ? 'is-preloaded' : 'is-ai'}`}
-                      onClick={() => handleCardClick(item)}
-                    >
-                      <div className="card-top-row">
-                        <span className="card-icon">{item.icon}</span>
-                        <div className="card-badges">
-                          <span className="badge-class">Class {item.classLevel}</span>
-                          <span className={`badge-difficulty ${item.difficulty}`}>
-                            {item.difficulty}
-                          </span>
-                          {isPreloaded ? (
-                            <span className="badge-status ready">✓ Instant</span>
-                          ) : (
-                            <span className="badge-status ai">⚡ AI Ready</span>
-                          )}
-                        </div>
-                      </div>
-
-                      <h3 className="card-concept-title">{item.title}</h3>
-
-                      <div className="card-bottom-action">
-                        <span className="action-hint">
-                          {isPreloaded ? 'Launch Simulation →' : 'Generate & Run →'}
-                        </span>
-                        <span className="action-arrow">▶</span>
+        ) : expandedChapterKey ? (
+          /* Drill-down View: Showing concepts for the selected chapter */
+          <div className="catalog-chapter-details">
+            <button className="back-to-chapters-btn" onClick={() => setExpandedChapterKey(null)}>
+              ← Back to Chapters
+            </button>
+            <div className="chapter-details-header">
+              <span className="chapter-indicator">◈</span>
+              <h2 className="chapter-title">{expandedChapterKey.split(' — ')[1]}</h2>
+              <span className="chapter-count">{groupedChapters[expandedChapterKey].length} concepts</span>
+            </div>
+            
+            <div className="concept-details-list">
+              {groupedChapters[expandedChapterKey].map((item, idx) => {
+                const isPreloaded = !!(item.id && backendConceptMap.has(item.id));
+                return (
+                  <div key={idx} className={`concept-detail-card ${isPreloaded ? 'is-preloaded' : 'is-ai'}`}>
+                    <div className="detail-card-header">
+                      <span className="card-icon">{item.icon}</span>
+                      <div className="card-badges">
+                        <span className="badge-class">Class {item.classLevel}</span>
+                        <span className={`badge-difficulty ${item.difficulty}`}>{item.difficulty}</span>
+                        {isPreloaded ? (
+                          <span className="badge-status ready">✓ Instant</span>
+                        ) : (
+                          <span className="badge-status ai">⚡ AI Ready</span>
+                        )}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                    
+                    <h3 className="detail-card-title">{item.title}</h3>
+                    <p className="detail-card-desc">{item.shortDescription}</p>
+                    
+                    {item.formulaBadge && (
+                      <div className="card-formula-box">
+                        <KaTeXBlock math={item.formulaBadge} inline />
+                      </div>
+                    )}
+                    
+                    <button className="btn-liquid-glass" onClick={() => handleCardClick(item)}>
+                      <span>{isPreloaded ? 'Launch Simulation' : 'Generate & Visualize'}</span>
+                      <span className="action-arrow">▶</span>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
-          ))
+          </div>
+        ) : (
+          /* Grid View: Showing Chapter Tiles */
+          <div className="chapter-tiles-grid">
+            {Object.entries(groupedChapters).map(([chapterKey, items]) => {
+              const chapterName = chapterKey.split(' — ')[1];
+              return (
+                <div 
+                  key={chapterKey} 
+                  className="chapter-tile"
+                  onClick={() => setExpandedChapterKey(chapterKey)}
+                >
+                  <div className="tile-icon">
+                    {activeSubject === 'Physics' ? '🌌' : '📐'}
+                  </div>
+                  <div className="tile-content">
+                    <h3 className="tile-title">{chapterName}</h3>
+                    <span className="tile-count">{items.length} {items.length === 1 ? 'concept' : 'concepts'}</span>
+                  </div>
+                  <div className="tile-arrow">→</div>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>
