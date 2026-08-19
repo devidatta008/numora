@@ -18,6 +18,7 @@ import { RobotHero } from '@/components/ui/robot-hero';
 import { AuthScreen } from '@/components/ui/auth-screen';
 import { StaticPage } from '@/components/ui/static-page';
 import { AdminPage } from '@/components/ui/admin-page';
+import { SpotlightSearch } from '@/components/ui/SpotlightSearch';
 import { useUser, UserButton, useAuth } from '@clerk/clerk-react';
 
 import { ydseScene, computeYDSEDerived } from './scenes/ydse_scene';
@@ -52,6 +53,7 @@ function App() {
   const [staticPage, setStaticPage] = useState<string | null>(null);
   const [isAdminView, setIsAdminView] = useState<boolean>(false);
   const [isUserAdmin, setIsUserAdmin] = useState<boolean>(false);
+  const [isSpotlightOpen, setIsSpotlightOpen] = useState<boolean>(false);
 
   const { isSignedIn, isLoaded } = useUser();
   const { getToken } = useAuth();
@@ -96,6 +98,21 @@ function App() {
     if (!hasEntered) return;
     reloadConcepts();
   }, [hasEntered]);
+
+  // Listen for Cmd+K or Ctrl+K to open Spotlight
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        // Only open if we are fully entered into the app (catalog or sim)
+        if (hasEntered && !showAuth && !staticPage && !isAdminView) {
+          setIsSpotlightOpen(prev => !prev);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [hasEntered, showAuth, staticPage, isAdminView]);
 
   // Fetch full spec when selectedId is chosen
   useEffect(() => {
@@ -159,8 +176,7 @@ function App() {
 
   const handleHeaderSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchQuery.trim()) return;
-    executeQuery(searchQuery);
+    setIsSpotlightOpen(true);
   };
 
   const handleBackToCatalog = () => {
@@ -236,6 +252,11 @@ function App() {
 
   return (
     <div className="napp">
+      <SpotlightSearch 
+        isOpen={isSpotlightOpen} 
+        onClose={() => setIsSpotlightOpen(false)} 
+        onSearch={executeQuery} 
+      />
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <header className="napp-header">
         <div className="napp-header-left">
@@ -265,13 +286,10 @@ function App() {
               <input
                 type="text"
                 className="napp-search-input"
-                placeholder="Ask or search concept..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search concepts... (⌘K)"
+                readOnly
+                onClick={() => setIsSpotlightOpen(true)}
               />
-              <button type="submit" className="napp-search-btn" disabled={isLoading}>
-                {isLoading ? '...' : 'Visualize'}
-              </button>
             </div>
           </form>
         )}
@@ -344,7 +362,7 @@ function App() {
               setParamOverrides({});
               setSelectedId(id);
             }}
-            onSearchQuery={(q) => executeQuery(q)}
+            onSearchQuery={() => setIsSpotlightOpen(true)}
             isSearching={isLoading}
           />
         )}

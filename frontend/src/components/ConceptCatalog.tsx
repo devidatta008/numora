@@ -339,8 +339,7 @@ export const ConceptCatalog: React.FC<ConceptCatalogProps> = ({
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchInput.trim()) return;
-    onSearchQuery(searchInput.trim());
+    onSearchQuery(''); // Calling with empty string triggers the modal via App.tsx wrapper
   };
 
   const handleCardClick = (item: CurriculumItem) => {
@@ -367,40 +366,13 @@ export const ConceptCatalog: React.FC<ConceptCatalogProps> = ({
           Select any chapter concept below or search with natural language to generate or launch instant simulations.
         </p>
 
-        {/* Search Bar */}
-        <form className="catalog-search-form" onSubmit={handleFormSubmit}>
-          <div className="catalog-search-wrap">
-            <span className="catalog-search-icon">🔍</span>
-            <input
-              type="text"
-              className="catalog-search-input"
-              placeholder="Search e.g. 'SHM damping', 'YDSE fringe width', 'Electric Dipole'..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-            {searchInput && (
-              <button
-                type="button"
-                className="catalog-search-clear"
-                onClick={() => setSearchInput('')}
-                title="Clear"
-              >
-                ✕
-              </button>
-            )}
-            <button
-              type="submit"
-              className="catalog-search-btn"
-              disabled={isSearching || !searchInput.trim()}
-            >
-              {isSearching ? (
-                <span className="btn-spinner" />
-              ) : (
-                <span>⚡ Visualize</span>
-              )}
-            </button>
+        {/* Spotlight Trigger */}
+        <div className="catalog-search-wrap" style={{ cursor: 'pointer' }} onClick={() => onSearchQuery('')}>
+          <span className="catalog-search-icon">🔍</span>
+          <div className="catalog-search-input" style={{ color: 'rgba(255,255,255,0.4)', userSelect: 'none' }}>
+            Search concepts or press ⌘K...
           </div>
-        </form>
+        </div>
 
         {/* Curriculum Switcher Tabs */}
         <div className="catalog-subject-toggle">
