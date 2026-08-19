@@ -455,6 +455,22 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   justify-content: space-between;
   gap: 24px;
 }
+@media (max-width: 900px) {
+  .napp-footer {
+    height: auto;
+    padding: 24px 0;
+  }
+  .napp-footer-inner {
+    flex-direction: column;
+    justify-content: center;
+    gap: 16px;
+    text-align: center;
+  }
+  .napp-footer-brand {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
 .napp-footer-brand {
   display: flex;
   align-items: center;
