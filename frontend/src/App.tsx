@@ -13,7 +13,7 @@ import type { ConceptSpec } from './types/conceptSpec';
 import { fetchConcepts, fetchConceptSpec, resolveQuery, extractParams, generateConcept, checkIsAdmin, type ConceptMetadata } from './api';
 import 'katex/dist/katex.min.css';
 import './App.css';
-import { RobotHero } from '@/components/ui/robot-hero';
+import { StoryLandingPage } from '@/components/ui/story-landing';
 import { AuthScreen } from '@/components/ui/auth-screen';
 import { StaticPage } from '@/components/ui/static-page';
 import { AdminPage } from '@/components/ui/admin-page';
@@ -249,9 +249,8 @@ function App() {
           animate={{ opacity: 1, scale: 1, transition: { duration: 0.45 } }}
           exit={{ opacity: 0, scale: 1.02, transition: { duration: 0.28 } }}
         >
-          <RobotHero
+          <StoryLandingPage
             onCtaClick={handleCtaClick}
-            onAuthClick={() => setShowAuth(true)}
             onNavigate={(id) => setStaticPage(id)}
           />
         </motion.div>
