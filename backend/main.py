@@ -292,7 +292,7 @@ def generate_simulation(request: Request, req: ResolveRequest, token=Depends(ver
         return {"concept": spec}
     except Exception as e:
         logger.exception("Simulation generation failed for query: %s", req.query[:100])
-        raise HTTPException(status_code=500, detail="Simulation generation failed. Please try rephrasing your query.")
+        raise HTTPException(status_code=500, detail=f"Simulation generation failed: {str(e)}")
 
 from pydantic import Field
 
