@@ -345,6 +345,46 @@ def _is_complex_query(query: str) -> bool:
     
     return any(kw in query_lower for kw in complex_keywords)
 
+def _clean_and_parse_json(text: str) -> Dict[str, Any]:
+    """Robustly parse JSON output from LLMs, repairing invalid LaTeX escapes and markdown wrapping."""
+    if not isinstance(text, str):
+        raise ValueError("Invalid response content")
+    
+    # 1. Try direct parse
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+
+    # 2. Extract markdown code block if present
+    match = re.search(r'```(?:json)?\s*(.*?)\s*```', text, re.DOTALL)
+    candidate = match.group(1).strip() if match else text.strip()
+
+    # 3. Find outermost { ... }
+    first_brace = candidate.find('{')
+    last_brace = candidate.rfind('}')
+    if first_brace != -1 and last_brace != -1 and last_brace > first_brace:
+        candidate = candidate[first_brace:last_brace + 1]
+
+    # Try after stripping
+    try:
+        return json.loads(candidate)
+    except json.JSONDecodeError:
+        pass
+
+    # 4. Repair unescaped LaTeX backslashes (e.g. \frac, \lambda, \theta -> \\frac, \\lambda)
+    # Valid JSON escapes: \", \\, \/, \b, \f, \n, \r, \t, \uXXXX
+    sanitized = re.sub(r'\\(?![/"\\bfnrt]|u[0-9a-fA-F]{4})', r'\\\\', candidate)
+    
+    # 5. Strip trailing commas before closing braces/brackets
+    sanitized = re.sub(r',\s*([}\]])', r'\1', sanitized)
+
+    try:
+        return json.loads(sanitized)
+    except Exception as e:
+        logger.error("JSON parsing error after LaTeX sanitization: %s (Raw snippet: %s)", e, text[:250])
+        raise ValueError(f"Failed to parse JSON: {e}")
+
 def generate_concept(query: str) -> Dict[str, Any]:
     """
     Uses the LLM to generate a brand new ConceptSpec JSON with render_instructions
@@ -364,7 +404,8 @@ Think step by step:
 3. What visual elements will accurately represent this phenomenon?
 4. What formulas drive each visual element?
 
-Now produce the JSON with "spec" and "render_instructions" keys."""
+Now produce the JSON with "spec" and "render_instructions" keys.
+IMPORTANT: Output valid JSON ONLY. Double-escape all backslashes in LaTeX equations (e.g. \\\\frac, \\\\lambda)."""
 
     litellm_model = f"{provider}/{model_id}" if provider != "openai" else model_id
 
@@ -379,18 +420,10 @@ Now produce the JSON with "spec" and "render_instructions" keys."""
             temperature=0.15
         )
         content = response.choices[0].message.content
-
-        try:
-            result = json.loads(content)
-        except json.JSONDecodeError:
-            match = re.search(r'```(?:json)?(.*?)```', content, re.DOTALL)
-            if match:
-                result = json.loads(match.group(1).strip())
-            else:
-                raise ValueError("Could not extract JSON from response")
+        result = _clean_and_parse_json(content)
     except Exception as e:
-        logger.error("Failed to parse JSON from AI response: %s", e)
-        raise ValueError("Failed to parse JSON")
+        logger.error("Failed to generate/parse simulation JSON: %s", e)
+        raise ValueError(f"Failed to parse JSON: {str(e)}")
     
     # The LLM returns {"spec": {...}, "render_instructions": {...}}
     # We merge render_instructions into the spec
