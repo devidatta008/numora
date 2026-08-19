@@ -474,7 +474,7 @@ export default function SimulationPlayer({
     : false;
 
   return (
-    <div className="numora-player" id={`player-${spec.id}`}>
+    <div className="numora-player theme-technical" id={`player-${spec.id}`}>
       {/* ── Orientation Overlay ─────────────────────────────────────────── */}
       {isPortraitMobile && isFullscreen && (
         <div className="numora-rotate-overlay">
@@ -484,8 +484,14 @@ export default function SimulationPlayer({
         </div>
       )}
 
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div className="numora-player-header">
+      {/* ── Header (Mobile Technical) ─────────────────────────────────── */}
+      <div className="numora-player-header numora-hide-desktop">
+        <div className="numora-tech-back" onClick={() => {/* Handle back or collapse if needed */}}>←</div>
+        <div className="numora-tech-title">[ {spec.id.toUpperCase().replace(/-/g, '_')} ]</div>
+      </div>
+
+      {/* ── Header (Desktop) ──────────────────────────────────────────── */}
+      <div className="numora-player-header numora-hide-mobile">
         <div className="numora-player-title-block">
           <h1 className="numora-player-title">{spec.title}</h1>
           <span className={`numora-player-badge numora-badge-${spec.difficulty}`}>
@@ -506,6 +512,26 @@ export default function SimulationPlayer({
         onPointerCancel={handlePointerUp}
         style={{ cursor: isDragging.current ? 'grabbing' : 'grab', touchAction: 'none' }}
       >
+        {/* ── Technical Floating HUD (Mobile) ────────────────────────── */}
+        {Object.keys(derivedValues).length > 0 && (
+          <div className="numora-tech-hud numora-hide-desktop">
+            {spec.simulation.time_dependent && (
+              <div className="hud-row">
+                <span className="hud-label">T:</span>
+                <span className="hud-value" style={{color: '#00ffc6'}}>
+                  {Math.floor(simTime / 60).toString().padStart(2, '0')}:{(simTime % 60).toFixed(2).padStart(5, '0')}
+                </span>
+              </div>
+            )}
+            {spec.derived_quantities?.map(dq => (
+              <div key={dq.id} className="hud-row">
+                <span className="hud-label">{dq.symbol || dq.id}:</span>
+                <span className="hud-value">{derivedValues[dq.id]} {dq.unit}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* ── Viewport Toolbar ───────────────────────────────────────── */}
         {hasScene && (
           <div className="numora-viewport-toolbar">
@@ -587,36 +613,44 @@ export default function SimulationPlayer({
 
       {/* ── Playback Controls (for time-dependent sims) ─────────────────── */}
       {spec.simulation.time_dependent && (
-        <div className="numora-player-playback">
-          <button
-            className="numora-btn numora-btn-play"
-            onClick={isPlaying ? handlePause : handlePlay}
-            id="btn-play-pause"
-          >
-            {isPlaying ? '⏸ Pause' : '▶ Play'}
-          </button>
-          <button className="numora-btn" onClick={handleStep} id="btn-step">
-            ⏭ Step
-          </button>
-          <button className="numora-btn numora-btn-reset" onClick={handleReset} id="btn-reset">
-            ⏮ Reset
-          </button>
-          <div className="numora-speed-control">
-            <label htmlFor="speed-slider">Speed:</label>
-            <input
-              id="speed-slider"
-              type="range"
-              min={0.1}
-              max={5}
-              step={0.1}
-              value={playbackSpeed}
-              onChange={(e) => setPlaybackSpeed(parseFloat(e.target.value))}
-              className="numora-slider-input numora-speed-slider"
-            />
-            <span className="numora-speed-label">{playbackSpeed.toFixed(1)}×</span>
+        <>
+          <div className="numora-player-playback numora-hide-mobile">
+            <button
+              className="numora-btn numora-btn-play"
+              onClick={isPlaying ? handlePause : handlePlay}
+              id="btn-play-pause"
+            >
+              {isPlaying ? '⏸ Pause' : '▶ Play'}
+            </button>
+            <button className="numora-btn" onClick={handleStep} id="btn-step">
+              ⏭ Step
+            </button>
+            <button className="numora-btn numora-btn-reset" onClick={handleReset} id="btn-reset">
+              ⏮ Reset
+            </button>
+            <div className="numora-speed-control">
+              <label htmlFor="speed-slider">Speed:</label>
+              <input
+                id="speed-slider"
+                type="range"
+                min={0.1}
+                max={5}
+                step={0.1}
+                value={playbackSpeed}
+                onChange={(e) => setPlaybackSpeed(parseFloat(e.target.value))}
+                className="numora-slider-input numora-speed-slider"
+              />
+              <span className="numora-speed-label">{playbackSpeed.toFixed(1)}×</span>
+            </div>
+            <span className="numora-time-display">t = {simTime.toFixed(2)}s</span>
           </div>
-          <span className="numora-time-display">t = {simTime.toFixed(2)}s</span>
-        </div>
+          <button
+            className="numora-tech-execute numora-hide-desktop"
+            onClick={isPlaying ? handlePause : handlePlay}
+          >
+            [ {isPlaying ? 'PAUSE' : 'EXECUTE'} ]
+          </button>
+        </>
       )}
 
       {/* ── Parameter Controls ──────────────────────────────────────────── */}

@@ -67,6 +67,13 @@ export default function SliderControl({ variable, value, onChange }: SliderContr
         value={value}
         onChange={handleChange}
         className="numora-slider-input"
+        style={{
+          background: `linear-gradient(to right, #00ffc6 0%, #00ffc6 ${
+            ((value - (variable.min ?? 0)) / ((variable.max ?? 100) - (variable.min ?? 0))) * 100
+          }%, #333 ${
+            ((value - (variable.min ?? 0)) / ((variable.max ?? 100) - (variable.min ?? 0))) * 100
+          }%, #333 100%)`
+        }}
       />
     </div>
   );
