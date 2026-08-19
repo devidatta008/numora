@@ -48,7 +48,6 @@ function App() {
   const [currentSpec, setCurrentSpec] = useState<ConceptSpec | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
   const [paramOverrides, setParamOverrides] = useState<Record<string, number | string>>({});
   const [staticPage, setStaticPage] = useState<string | null>(null);
   const [isAdminView, setIsAdminView] = useState<boolean>(false);
@@ -363,7 +362,6 @@ function App() {
               setSelectedId(id);
             }}
             onSearchQuery={() => setIsSpotlightOpen(true)}
-            isSearching={isLoading}
           />
         )}
       </main>

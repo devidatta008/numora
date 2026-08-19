@@ -287,16 +287,14 @@ interface ConceptCatalogProps {
   concepts: ConceptMetadata[];
   onSelectConcept: (conceptId: string | null, searchPrompt?: string) => void;
   onSearchQuery: (query: string) => void;
-  isSearching?: boolean;
 }
 
 export const ConceptCatalog: React.FC<ConceptCatalogProps> = ({
   concepts,
   onSelectConcept,
   onSearchQuery,
-  isSearching = false,
 }) => {
-  const [searchInput, setSearchInput] = useState('');
+  const [searchInput] = useState('');
   const [activeSubject, setActiveSubject] = useState<'Physics' | 'Mathematics'>('Physics');
   const [expandedChapterKey, setExpandedChapterKey] = useState<string | null>(null);
 
@@ -336,11 +334,6 @@ export const ConceptCatalog: React.FC<ConceptCatalogProps> = ({
     });
     return groups;
   }, [filteredCurriculum]);
-
-  const handleFormSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSearchQuery(''); // Calling with empty string triggers the modal via App.tsx wrapper
-  };
 
   const handleCardClick = (item: CurriculumItem) => {
     if (item.id && backendConceptMap.has(item.id)) {
