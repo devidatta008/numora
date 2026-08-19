@@ -2607,6 +2607,7 @@ input[type="range"]::-moz-range-thumb {
 /* ─── Responsive hero ────────────────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .rh-nav-links { display: none; }
+  .rh-nav-right .rh-btn-cyan { display: none; }
   .rh-hamburger { display: flex; }
   .rh-hero {
     grid-template-columns: 1fr;
