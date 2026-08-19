@@ -18,7 +18,7 @@ def _get_ai_config():
         api_key_record = db.query(models.AppConfig).filter(models.AppConfig.key == "ai_api_key").first()
         
         provider = provider_record.value if provider_record else "gemini"
-        model_id = model_record.value if model_record else "gemini-1.5-flash"
+        model_id = model_record.value if model_record else "gemini-2.5-flash"
         api_key = api_key_record.value if api_key_record else os.environ.get("GEMINI_API_KEY")
         
         return provider, model_id, api_key
