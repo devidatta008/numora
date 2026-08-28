@@ -26,10 +26,35 @@ def _get_ai_config():
         db.close()
 
 def get_embedding(text: str) -> np.ndarray:
-    """Gets the text embedding using Gemini."""
-    # Groq does not currently support embeddings in the same way, so we return a mock vector.
-    # This will cause cosine_similarity to be 0, triggering the generation fallback.
-    return np.zeros(768)
+    """Gets the text embedding using LiteLLM."""
+    if not text.strip():
+        return np.zeros(768)
+        
+    provider, model_id, api_key = _get_ai_config()
+    if not api_key:
+        return np.zeros(768)
+
+    try:
+        # Select embedding model based on provider
+        if provider == "gemini":
+            emb_model = "text-embedding-004"
+        elif provider == "openai":
+            emb_model = "text-embedding-3-small"
+        else:
+            # Fallback for others, though they might not support this specific naming
+            emb_model = "text-embedding-3-small"
+            
+        full_model = f"{provider}/{emb_model}" if provider != "openai" else emb_model
+        
+        response = litellm.embedding(
+            model=full_model,
+            input=[text],
+            api_key=api_key
+        )
+        return np.array(response.data[0]["embedding"])
+    except Exception as e:
+        logger.warning(f"Embedding failed: {e}. Falling back to zero vector.")
+        return np.zeros(768)
 
 def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
     """Computes cosine similarity between two vectors."""
@@ -218,9 +243,10 @@ You must produce a JSON object with TWO top-level keys:
 1. "spec" — the ConceptSpec JSON
 2. "render_instructions" — structured rendering directives
 
-CRITICAL: The physics MUST be correct. Use proper formulas, correct units, and valid equations.
+CRITICAL: The physics MUST be correct. Use proper formulas, correct SI units, and valid equations.
+You must use a `model` block to declare the system's physics (e.g. an ODE). The engine will integrate the model and expose the state variables to your `render_instructions`.
 
-Here is a COMPLETE EXAMPLE of what you must produce. Study it carefully:
+Here is a COMPLETE EXAMPLE of a proper specification. Study it carefully:
 
 {
   "spec": {
@@ -230,70 +256,65 @@ Here is a COMPLETE EXAMPLE of what you must produce. Study it carefully:
     "difficulty": "beginner",
     "short_description": "A mass on a string swings back and forth under gravity.",
     "variables": [
-      {"id": "length", "symbol": "L", "label": "Pendulum Length", "unit": "m", "default": 1.0, "min": 0.1, "max": 5.0, "step": 0.1, "control": "slider"},
-      {"id": "gravity", "symbol": "g", "label": "Gravity", "unit": "m/s²", "default": 9.81, "min": 1.0, "max": 25.0, "step": 0.1, "control": "slider"},
-      {"id": "amplitude", "symbol": "θ₀", "label": "Initial Angle", "unit": "deg", "default": 30, "min": 5, "max": 85, "step": 1, "control": "slider"},
-      {"id": "damping", "symbol": "b", "label": "Damping", "unit": "", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "control": "slider"}
+      {"id": "L", "label": "Pendulum Length", "unit": "m", "default": 1.0, "min": 0.1, "max": 5.0, "step": 0.1, "control": "slider"},
+      {"id": "g", "label": "Gravity", "unit": "m/s^2", "default": 9.81, "min": 1.0, "max": 25.0, "step": 0.1, "control": "slider"},
+      {"id": "theta0", "label": "Initial Angle", "unit": "deg", "default": 30, "min": 5, "max": 85, "step": 1, "control": "slider"},
+      {"id": "b", "label": "Damping", "unit": "s^-1", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "control": "slider"}
     ],
     "derived_quantities": [
-      {"id": "period", "symbol": "T", "formula": "2 * PI * sqrt(length / gravity)", "unit": "s", "explanation": "Period of oscillation: T = 2π√(L/g)"}
+      {"id": "T", "formula": "2 * PI * sqrt(L / g)", "unit": "s", "explanation": "Period of small oscillation: T = 2π√(L/g)"}
     ],
-    "governing_equations": [
-      {"name": "Angular Frequency", "latex": "\\\\omega = \\\\sqrt{\\\\frac{g}{L}}"},
-      {"name": "Period", "latex": "T = 2\\\\pi\\\\sqrt{\\\\frac{L}{g}}"},
-      {"name": "Position (small angle)", "latex": "\\\\theta(t) = \\\\theta_0 \\\\cos(\\\\omega t) e^{-bt}"}
-    ],
+    "model": {
+      "kind": "ode",
+      "state": [
+        {"id": "theta", "unit": "rad"},
+        {"id": "omega", "unit": "rad/s"}
+      ],
+      "derivatives": {
+        "theta": "omega",
+        "omega": "-(g/L)*sin(theta) - b*omega"
+      },
+      "initial": { "theta": "theta0*PI/180", "omega": "0" },
+      "integrator": "rk45",
+      "invariants": [
+        { "name": "E", "expr": "0.5*(L^2)*omega^2 + g*L*(1-cos(theta))", "unit": "m^2/s^2" }
+      ]
+    },
     "render": {
       "type": "canvas_2d",
       "scene": "generic_scene",
-      "layers": [{"element": "pendulum_visualization"}]
+      "layers": [{"element": "simulation"}]
     },
     "simulation": {"type": "analytic", "time_dependent": true, "update_fn_ref": "generic"},
-    "controls": ["length", "gravity", "amplitude", "damping"],
+    "controls": ["L", "g", "theta0", "b"],
     "narration": [
       "A simple pendulum swings under the influence of gravity.",
-      "The period depends only on the length and gravity — not the mass.",
-      "Try changing the length: longer pendulums swing slower.",
-      "Add some damping to see the amplitude decrease over time."
+      "The period depends only on the length and gravity — not the mass."
     ],
-    "tags": ["pendulum", "oscillation", "simple harmonic motion", "mechanics"],
+    "tags": ["pendulum", "oscillation", "mechanics"],
     "validation": {"conserved_quantities": [], "dimensional_checks": [], "sanity_ranges": []}
   },
   "render_instructions": {
     "type": "canvas_2d",
     "coordinate_system": {
       "x_range": [-5, 5],
-      "y_range": [-5, 3],
-      "x_label": "x (m)",
-      "y_label": "y (m)"
+      "y_range": [-5, 3]
     },
     "background": "#0a0e17",
     "elements": [
       {
-        "type": "trajectory",
-        "parametric": true,
-        "x_formula": "length * sin(amplitude * PI / 180 * cos(sqrt(gravity / length) * t) * exp(-damping * t))",
-        "y_formula": "-length * cos(amplitude * PI / 180 * cos(sqrt(gravity / length) * t) * exp(-damping * t))",
-        "t_var": "t",
-        "t_max": 20,
-        "dt": 0.02,
-        "dot_radius": 2.0,
-        "variables": {"length": "length", "gravity": "gravity", "amplitude": "amplitude", "damping": "damping"}
+        "type": "static_shape",
+        "shape": "line",
+        "from": [0, 0],
+        "to": ["L*sin(theta)", "-L*cos(theta)"],
+        "style": {"stroke": "#94a3b8", "lineWidth": 2}
       },
       {
         "type": "static_shape",
-        "kind": "circle",
-        "center": [0, 0],
+        "shape": "circle",
+        "center": ["L*sin(theta)", "-L*cos(theta)"],
         "r": 0.2,
-        "style": {"fill": "rgba(255,255,255,0.3)", "stroke": "rgba(255,255,255,0.5)"}
-      },
-      {
-        "type": "annotation",
-        "x": 0,
-        "y": 2.5,
-        "text": "T = {period} s",
-        "variables": {"period": "period"},
-        "style": {"fill": "rgba(52, 211, 153, 0.9)", "font": "14px \\"JetBrains Mono\\", monospace", "textAlign": "center"}
+        "style": {"fill": "#60a5fa"}
       }
     ]
   }
@@ -301,24 +322,11 @@ Here is a COMPLETE EXAMPLE of what you must produce. Study it carefully:
 
 IMPORTANT RULES:
 1. The "spec.id" MUST match ^[a-z][a-z0-9_]*$ (lowercase, underscores only)
-2. Every variable MUST have id, label, default, min, max, and control fields
-3. The "render.scene" MUST be "generic_scene" (the physics engine interprets render_instructions)
-4. The "render.layers" MUST have at least 1 item
-5. The formulas in render_instructions.elements use standard math: sin, cos, tan, sqrt, pow, abs, log, exp, PI, E
-6. Variable references in formulas use the variable IDs from spec.variables
-8. The "spec.domain" MUST be exactly one of: "mechanics", "waves_and_optics", "electromagnetism", "thermodynamics", "quantum", "fluid_dynamics", "math_calculus", "math_linear_algebra", "math_probability_stats", "math_geometry"
-
-ELEMENT TYPES you can use:
-- "quantum_particles": Particle-by-particle probabilistic emission (like quantum double slit). Needs: source [x,y], target_x, y_range, prob_formula (intensity as a function of y_var, used as probability density for particle hits), y_var.
-- "function_curve": Plot y = f(x). Needs: formula, x_var, x_range, num_points
-- "waveform": Animated wave. Needs: formula (must include t), x_var, t_var, x_range
-- "trajectory": Particle path. Needs: parametric=true + x_formula/y_formula OR parametric=false + ax_formula/ay_formula + v0x_formula/v0y_formula
-- "interference_pattern": 2D intensity heatmap. Needs: formula, x_var, y_var, bounds, resolution
-- "vector_field": Arrow plot. Needs: fx_formula, fy_formula, x_var, y_var, grid_size
-- "histogram": Bar chart. Needs: formula, x_var, x_range, num_bins
-- "geometric": Points/lines/circles. Needs: items array with {type, x, y, ...}
-- "static_shape": Fixed shape. Needs: kind (rect/circle/line/text) + position data
-- "annotation": Text label. Needs: x, y, text. Use {variable_id} for substitution.
+2. Every variable MUST have id, label, default, min, max, control, and unit. Use valid SI units (e.g. m, s, kg, N, J, rad, deg, m/s^2).
+3. The physics model MUST be specified in the `model` block (kind, state, derivatives, initial, integrator). 
+4. The solver automatically injects state variables (like `theta`, `omega` from the example) into the render context, so you can bind shapes directly to them (e.g., `L*sin(theta)`).
+5. Elements in render_instructions use arrays for coordinates: line uses `from` and `to` (e.g. `[0,0]`), circle uses `center` (e.g. `[x,y]`).
+6. The "spec.domain" MUST be exactly one of: "mechanics", "waves_and_optics", "electromagnetism", "thermodynamics", "quantum", "fluid_dynamics", "math_calculus", "math_linear_algebra", "math_probability_stats", "math_geometry".
 
 Return ONLY the JSON object. No markdown, no code blocks, just raw JSON."""
 
@@ -385,14 +393,16 @@ def _clean_and_parse_json(text: str) -> Dict[str, Any]:
         logger.error("JSON parsing error after LaTeX sanitization: %s (Raw snippet: %s)", e, text[:250])
         raise ValueError(f"Failed to parse JSON: {e}")
 
-def generate_concept(query: str) -> Dict[str, Any]:
+def generate_concept(query: str, max_retries: int = 3) -> Dict[str, Any]:
     """
     Uses the LLM to generate a brand new ConceptSpec JSON with render_instructions
-    for a query that doesn't match the library.
+    for a query that doesn't match the library. Validates and retries on failure.
     """
     provider, model_id, api_key = _get_ai_config()
     if not api_key:
         raise ValueError("API key is not set. Generative feature requires an API key in Admin Settings.")
+    
+    from services.schema_validator import validate_concept_spec
     
     user_prompt = f"""Generate a complete physics/math simulation for this concept:
 
@@ -409,37 +419,62 @@ IMPORTANT: Output valid JSON ONLY. Double-escape all backslashes in LaTeX equati
 
     litellm_model = f"{provider}/{model_id}" if provider != "openai" else model_id
 
-    try:
-        response = litellm.completion(
-            model=litellm_model,
-            api_key=api_key,
-            messages=[
-                {"role": "system", "content": GENERATION_SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt}
-            ],
-            temperature=0.15
-        )
-        content = response.choices[0].message.content
-        result = _clean_and_parse_json(content)
-    except Exception as e:
-        logger.error("Failed to generate/parse simulation JSON: %s", e)
-        raise ValueError(f"Failed to parse JSON: {str(e)}")
+    messages = [
+        {"role": "system", "content": GENERATION_SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt}
+    ]
     
-    # The LLM returns {"spec": {...}, "render_instructions": {...}}
-    # We merge render_instructions into the spec
-    spec = result.get("spec", result)  # fallback: the whole thing IS the spec
-    render_instructions = result.get("render_instructions")
+    last_parsed_spec = None
     
-    if render_instructions:
-        spec["render_instructions"] = render_instructions
-    
-    # ── Post-processing: fix common LLM mistakes ──────────────────────────
-    spec = _fix_common_issues(spec)
-    
-    # ── Self-consistency validation ───────────────────────────────────────
-    spec = _validate_and_fix(spec)
-    
-    return spec
+    for attempt in range(max_retries):
+        try:
+            response = litellm.completion(
+                model=litellm_model,
+                api_key=api_key,
+                messages=messages,
+                temperature=0.15 + (attempt * 0.1)
+            )
+            content = response.choices[0].message.content
+            messages.append({"role": "assistant", "content": content})
+            
+            result = _clean_and_parse_json(content)
+            
+            spec = result.get("spec", result)
+            render_instructions = result.get("render_instructions")
+            
+            if render_instructions:
+                spec["render_instructions"] = render_instructions
+                
+            spec = _fix_common_issues(spec)
+            spec = _validate_and_fix(spec)
+            last_parsed_spec = spec
+            
+            # Validate against the strict JSON schema
+            schema_errors = validate_concept_spec(spec)
+            if not schema_errors:
+                return spec
+                
+            logger.warning("Schema validation failed on attempt %d: %s", attempt+1, schema_errors)
+            
+            if attempt < max_retries - 1:
+                error_msg = "The generated JSON failed schema validation with these errors:\\n"
+                for err in schema_errors[:10]:
+                    error_msg += f"- {err}\\n"
+                error_msg += "\\nPlease fix these errors and return the complete, corrected JSON."
+                messages.append({"role": "user", "content": error_msg})
+                
+        except Exception as e:
+            logger.error("Generation attempt %d failed: %s", attempt+1, e)
+            if attempt == max_retries - 1 and not last_parsed_spec:
+                raise ValueError(f"Failed to generate valid spec after {max_retries} attempts: {e}")
+            
+            messages.append({"role": "user", "content": f"Failed to parse your response as JSON: {e}\\nPlease provide valid JSON ONLY."})
+
+    if last_parsed_spec:
+        logger.warning("Returning spec with schema errors after max retries exhausted.")
+        return last_parsed_spec
+        
+    raise ValueError("Failed to generate simulation JSON.")
 
 
 def _fix_common_issues(spec: Dict[str, Any]) -> Dict[str, Any]:
@@ -475,7 +510,7 @@ def _fix_common_issues(spec: Dict[str, Any]) -> Dict[str, Any]:
         }
     else:
         spec["render"]["scene"] = "generic_scene"
-        if spec["render"].get("type") not in ["canvas_2d", "webgl_3d", "plot"]:
+        if spec["render"].get("type") not in ["canvas_2d", "webgl3d", "plot"]:
             spec["render"]["type"] = "canvas_2d"
         if "layers" not in spec["render"] or not isinstance(spec["render"]["layers"], list) or not spec["render"]["layers"]:
             spec["render"]["layers"] = [{"element": "generated_visualization"}]

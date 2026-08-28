@@ -139,6 +139,92 @@ export interface RenderInstructions {
   elements: RenderInstructionElement[];
 }
 
+// ─── Declarative Model Block ──────────────────────────────────────────────────
+//
+// The `model` block is what lets a spec declare a *system* instead of pre-solving
+// it into pixel formulas of `t`. `engine/model_runner.ts` compiles these formulas
+// and integrates them; render elements then bind to the resolved state by name,
+// so `"center": ["L*sin(theta)", "-L*cos(theta)"]` works because `theta` came out
+// of a solver rather than out of a hand-written `cos(w*t)`.
+//
+// The types live here rather than in the engine because they are part of the spec
+// contract that the backend, the schema, and the renderer all read.
+
+/** Solver family. `engine/model_runner.ts::SUPPORTED_MODEL_KINDS` lists what is wired. */
+export type ModelKind =
+  | "ode"
+  | "nbody"
+  | "collisions"
+  | "wave1d"
+  | "wave2d"
+  | "field"
+  | "circuit"
+  | "md"
+  | "schrodinger"
+  | "stochastic"
+  | "rigidbody"
+  | "constrained"
+  | "analytic";
+
+export interface ModelInvariantSpec {
+  name: string;
+  /** Formula over params and state variables, e.g. `0.5*m*v^2`. */
+  expr: string;
+  /** Relative drift above which the conservation badge should call this broken. */
+  tolerance?: number;
+}
+
+export type ModelEventAction = "reflect" | "stop" | "set" | "observe";
+
+export interface ModelEventSpec {
+  name?: string;
+  /**
+   * Firing condition. A comparison (`"y < 0"`) becomes a signed guard plus a
+   * crossing direction; a bare expression (`"y"`) becomes the guard directly and
+   * takes its direction from `direction`.
+   */
+  when: string;
+  /** Default `"observe"` — record the time, change nothing. */
+  action?: ModelEventAction;
+  /** `"reflect"`: coefficient of restitution. Formula or number, default 1. */
+  restitution?: string | number;
+  /** `"reflect"`: state variable to negate. Inferred from `derivatives` if absent. */
+  velocity?: string;
+  /** `"reflect"`: state variable to snap onto `wall`. Inferred from `when`. */
+  position?: string;
+  /** `"reflect"`: where the wall is. Default: the guard's constant side, else 0. */
+  wall?: string | number;
+  /** `"set"`: state variable to overwrite. */
+  target?: string;
+  /** `"set"`: value to write. */
+  value?: string | number;
+  direction?: "up" | "down" | "any";
+  cooldown?: string | number;
+  max_count?: number;
+}
+
+export interface ModelSpec {
+  kind: ModelKind;
+  /** Ordered state vector. Defaults to the keys of `derivatives`. */
+  state?: string[];
+  /** `state name -> dy/dt formula`. May use `t`, params, and state names. */
+  derivatives?: Record<string, string>;
+  /** `state name -> value at t0`. May use params but not state names. */
+  initial?: Record<string, string | number>;
+  integrator?: "rk4" | "rk45" | "euler";
+  invariants?: ModelInvariantSpec[];
+  events?: ModelEventSpec[];
+  /** `analytic` kind: `name -> formula of t`. No integration is performed. */
+  expressions?: Record<string, string>;
+  /** Integration horizon. Falls back to a `t_max`/`duration` param, then 10. */
+  t_max?: number | string;
+  /** Initial/fixed step. Omit to let the integrator choose. */
+  dt?: number | string;
+  /** Minimum stored samples; also caps the integrator's step. Default 600. */
+  samples?: number;
+  [key: string]: unknown;
+}
+
 // ─── Full Concept Spec ────────────────────────────────────────────────────────
 
 export interface ConceptSpec {
@@ -169,6 +255,12 @@ export interface ConceptSpec {
   };
   /** Structured rendering directives for AI-generated concepts */
   render_instructions?: RenderInstructions;
+  /**
+   * Declarative dynamical system. When present, `engine/model_runner.ts`
+   * integrates it and the scene binds render elements to the resolved state by
+   * name. Absent → the scene behaves exactly as it did before Phase 3.
+   */
+  model?: ModelSpec;
 }
 
 // Runtime Scene Interface (Frontend only)
@@ -194,7 +286,43 @@ export type Shape =
   | { kind: 'rect'; origin: [number, number]; size: [number, number]; style?: ShapeStyle }
   | { kind: 'arc'; center: [number, number]; r: number; startAngle: number; endAngle: number; style?: ShapeStyle }
   | { kind: 'text'; at: [number, number]; text: string; style?: ShapeStyle }
-  | { kind: 'heatmap'; grid: number[][]; bounds: [number, number, number, number]; colormap?: string };
+  | { kind: 'heatmap'; grid: number[][]; bounds: [number, number, number, number]; colormap?: string }
+  /**
+   * Closed region. Overlaps `path` with `closed: true`, but is worth its own kind:
+   * a polygon is a region, so it always closes and it is meaningless with fewer
+   * than three vertices — both of which the interpreter can then enforce instead
+   * of guessing what a two-point "closed path" meant.
+   */
+  | { kind: 'polygon'; points: [number, number][]; style?: ShapeStyle }
+  /** Axis-aligned unless `rotation` (radians, CCW in world space) is given. */
+  | { kind: 'ellipse'; center: [number, number]; rx: number; ry: number; rotation?: number; style?: ShapeStyle }
+  /**
+   * Line with a head at `to`. `headLength`/`headWidth` are **pixels**, not world
+   * units: a free-body-diagram arrowhead must stay legible whether the world
+   * spans 2 metres or 2 astronomical units, so the head does not scale with the
+   * view the way the shaft does.
+   */
+  | { kind: 'arrow'; from: [number, number]; to: [number, number]; headLength?: number; headWidth?: number; style?: ShapeStyle }
+  /** Single quadratic Bézier segment — one control point, for smooth arcs and field lines. */
+  | { kind: 'quad_bezier'; from: [number, number]; control: [number, number]; to: [number, number]; style?: ShapeStyle }
+  /** Bitmap placed in world space. `src` may be a URL, data URI, or preloaded image key. */
+  | { kind: 'image'; src: string; origin: [number, number]; size: [number, number]; style?: ShapeStyle };
+
+/**
+ * Something the element interpreter could not do, or did differently than asked.
+ *
+ * Carried on the frame rather than logged and forgotten, because the only caller
+ * that can act on "your coordinate_system excludes your own trajectory" is a
+ * validator or an author-facing panel, and neither can read `console.warn`.
+ */
+export interface RenderDiagnostic {
+  level: 'error' | 'warning' | 'info';
+  /** Index into `render_instructions.elements`, or -1 for whole-frame diagnostics. */
+  element: number;
+  /** The element's declared type, or `'<frame>'`. */
+  type: string;
+  message: string;
+}
 
 export interface FrameDescription {
   /** World-space coordinate bounds: [xMin, yMin, xMax, yMax] */
@@ -203,6 +331,8 @@ export interface FrameDescription {
   background?: string;
   /** Ordered list of shapes to draw */
   shapes: Shape[];
+  /** Interpretation problems, if any. Absent or empty means a clean render. */
+  diagnostics?: RenderDiagnostic[];
 }
 
 // ─── Scene Module Contract (§6.3) ─────────────────────────────────────────────

@@ -631,6 +631,16 @@ button { font-family: var(--font); cursor: pointer; border: none; background: no
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
 }
+/* Symplectic integrator suggestion — appears below the drifting badge */
+.numora-conservation-suggestion {
+  top: 48px; /* stack below the primary badge */
+  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid rgba(139, 92, 246, 0.38);
+  color: #a78bfa;
+  box-shadow: 0 0 12px rgba(139, 92, 246, 0.14), inset 0 1px 0 var(--spec-top);
+  font-size: 10.5px;
+  animation: none;
+}
 
 /* Viewport toolbar */
 .numora-viewport-toolbar {

@@ -20,9 +20,36 @@
  * version of the formula-based plot renderer.
  */
 
-import type { SceneModule, PlotSceneModule } from '../types/conceptSpec';
+import type { SceneModule, PlotSceneModule, ConceptSpec } from '../types/conceptSpec';
 import { renderAllElements, type RenderInstructions } from '../engine/physics_elements';
 import { evaluateOverRange } from '../engine/solvers/symbolic/evaluator';
+import { sampleModel } from '../engine/model_runner';
+
+/**
+ * Params coerced to numbers, with the model's solver state folded in.
+ *
+ * This is the seam Phase 3 adds. A spec with a `model` block gets `theta`,
+ * `omega`, `E` — whatever the solver actually integrated — merged into the bag
+ * that every formula below is evaluated against, so a render element can write
+ * `"center": ["L*sin(theta)", "-L*cos(theta)"]` and have `theta` mean the
+ * integrated angle rather than a symbol nobody defined.
+ *
+ * A spec without a `model` block, or with one whose `kind` the runner does not
+ * implement yet, gets exactly the params it would have got before this existed.
+ * That is deliberate: every curated scene must render identically.
+ */
+function resolveParams(
+  params: Record<string, number | string>,
+  t: number,
+  spec: ConceptSpec,
+): Record<string, number> {
+  const numericParams: Record<string, number> = {};
+  for (const [k, v] of Object.entries(params)) {
+    numericParams[k] = Number(v);
+  }
+  if (!spec.model) return numericParams;
+  return sampleModel(spec.model, numericParams, t).params;
+}
 
 // ─── Canvas 2D Generic Scene ────────────────────────────────────────────────
 
@@ -35,16 +62,19 @@ export const genericScene: SceneModule = {
     // ── Strategy 1: Use render_instructions if available ──────────────
     if (spec.render_instructions) {
       const instructions = spec.render_instructions as RenderInstructions;
-      const numericParams: Record<string, number> = {};
-      for (const [k, v] of Object.entries(params)) {
-        numericParams[k] = Number(v);
-      }
+      const numericParams = resolveParams(params, t, spec);
 
-      const { shapes, bounds, background } = renderAllElements(
+      const { shapes, bounds, background, diagnostics } = renderAllElements(
         instructions, numericParams, t
       );
 
-      return { bounds, background, shapes };
+      // Carried on the frame, not swallowed: a spec whose window excludes its own
+      // trajectory, or that names an element type nobody implements, renders as a
+      // near-blank canvas, and the only way an author or a validator learns why is
+      // if the reason travels with the frame.
+      return diagnostics.length > 0
+        ? { bounds, background, shapes, diagnostics }
+        : { bounds, background, shapes };
     }
 
     // ── Strategy 2: Auto-generate visualization from spec metadata ────
@@ -104,12 +134,8 @@ export const genericScene: SceneModule = {
     let hasPlottedSomething = false;
 
     if (spec.derived_quantities && xVar) {
+      const numericParams = resolveParams(params, t, spec);
       for (const dq of spec.derived_quantities) {
-        const numericParams: Record<string, number> = {};
-        for (const [k, v] of Object.entries(params)) {
-          numericParams[k] = Number(v);
-        }
-
         const { x, y } = evaluateOverRange(
           dq.formula, xVar, xMin, xMax, 200, numericParams
         );
@@ -249,11 +275,8 @@ export const genericPlotScene: PlotSceneModule = {
     let minY = Infinity;
     let maxY = -Infinity;
 
-    // Build numeric params
-    const numericParams: Record<string, number> = {};
-    for (const [k, v] of Object.entries(params)) {
-      numericParams[k] = Number(v);
-    }
+    // Build numeric params, with solver state folded in when the spec declares a model
+    const numericParams = resolveParams(params, t, spec);
 
     if (indepVar) {
       const indepSpec = spec.variables.find(v => v.id === indepVar);

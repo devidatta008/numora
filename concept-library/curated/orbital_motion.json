@@ -69,7 +69,7 @@
     }
   ],
   "render": {
-    "type": "webgl_3d",
+    "type": "webgl3d",
     "scene": "orbital_motion_scene",
     "layers": [
       {

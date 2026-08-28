@@ -133,12 +133,135 @@
         }
       }
     },
+    "model": { "$ref": "#/definitions/Model" },
     "tags": {
       "type": "array",
       "items": { "type": "string" }
     }
   },
   "definitions": {
+    "Model": {
+      "type": "object",
+      "description": "Declarative dynamical system. The spec states what the system IS; engine/model_runner.ts integrates it and binds render elements to the resolved state by name. Optional — a spec without it renders from render_instructions alone.",
+      "required": ["kind"],
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Solver family. Only 'ode' and 'analytic' are wired in the model runner today; the others are reserved vocabulary and are reported as unsupported rather than silently producing an empty scene.",
+          "enum": [
+            "ode",
+            "nbody",
+            "collisions",
+            "wave1d",
+            "wave2d",
+            "field",
+            "circuit",
+            "md",
+            "schrodinger",
+            "stochastic",
+            "rigidbody",
+            "constrained",
+            "analytic"
+          ]
+        },
+        "state": {
+          "type": "array",
+          "description": "Ordered state vector. Defaults to the keys of 'derivatives'.",
+          "items": { "type": "string" }
+        },
+        "derivatives": {
+          "type": "object",
+          "description": "state name -> dy/dt formula. May reference t, params, and other state names.",
+          "additionalProperties": { "type": "string" }
+        },
+        "initial": {
+          "type": "object",
+          "description": "state name -> value at t0. May reference params but not state names.",
+          "additionalProperties": { "type": ["string", "number"] }
+        },
+        "expressions": {
+          "type": "object",
+          "description": "kind 'analytic' only: name -> closed form in t. No integration is performed.",
+          "additionalProperties": { "type": "string" }
+        },
+        "integrator": {
+          "type": "string",
+          "enum": ["rk4", "rk45", "euler"]
+        },
+        "t_max": {
+          "type": ["number", "string"],
+          "description": "Integration horizon. Falls back to a t_max/duration/total_time param, then 10."
+        },
+        "dt": { "type": ["number", "string"] },
+        "samples": {
+          "type": "number",
+          "description": "Minimum stored samples. Also caps the integrator's step so linear interpolation between samples stays faithful. Default 600."
+        },
+        "invariants": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/ModelInvariant" }
+        },
+        "events": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/ModelEvent" }
+        }
+      }
+    },
+    "ModelInvariant": {
+      "type": "object",
+      "required": ["name", "expr"],
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string" },
+        "expr": {
+          "type": "string",
+          "description": "Formula over params and state variables, e.g. '0.5*m*v^2 + m*g*h'."
+        },
+        "tolerance": {
+          "type": "number",
+          "description": "Relative drift above which the conservation badge should call this broken."
+        }
+      }
+    },
+    "ModelEvent": {
+      "type": "object",
+      "required": ["when"],
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string" },
+        "when": {
+          "type": "string",
+          "description": "Firing condition. A comparison ('y < 0') is compiled to a signed guard plus a crossing direction; a bare expression ('y') becomes the guard directly and takes its direction from 'direction'."
+        },
+        "action": {
+          "type": "string",
+          "description": "Default 'observe' — record the crossing time, change nothing.",
+          "enum": ["reflect", "stop", "set", "observe"]
+        },
+        "restitution": { "type": ["number", "string"] },
+        "velocity": {
+          "type": "string",
+          "description": "action 'reflect': state variable to negate. Inferred from 'derivatives' when the guarded coordinate's derivative is itself a state variable."
+        },
+        "position": {
+          "type": "string",
+          "description": "action 'reflect': state variable snapped back onto 'wall'. Inferred from 'when'."
+        },
+        "wall": { "type": ["number", "string"] },
+        "target": { "type": "string" },
+        "value": { "type": ["number", "string"] },
+        "direction": {
+          "type": "string",
+          "enum": ["up", "down", "any"]
+        },
+        "cooldown": {
+          "type": ["number", "string"],
+          "description": "Refuse to re-fire within this much time. The Zeno brake."
+        },
+        "max_count": { "type": "number" }
+      }
+    },
     "Variable": {
       "type": "object",
       "required": ["id", "label", "default", "control"],

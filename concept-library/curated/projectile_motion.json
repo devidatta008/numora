@@ -65,21 +65,21 @@
     {
       "id": "range_no_drag",
       "symbol": "R",
-      "formula": "(initial_velocity^2 * sin(2 * launch_angle_rad)) / gravity",
+      "formula": "(initial_velocity^2 * sin(2 * radians(launch_angle))) / gravity",
       "unit": "m",
       "explanation": "Horizontal range without drag: R = v₀² sin(2θ) / g"
     },
     {
       "id": "max_height_no_drag",
       "symbol": "H",
-      "formula": "(initial_velocity^2 * sin(launch_angle_rad)^2) / (2 * gravity)",
+      "formula": "(initial_velocity^2 * sin(radians(launch_angle))^2) / (2 * gravity)",
       "unit": "m",
       "explanation": "Maximum height without drag: H = v₀² sin²(θ) / 2g"
     },
     {
       "id": "time_of_flight_no_drag",
       "symbol": "T",
-      "formula": "(2 * initial_velocity * sin(launch_angle_rad)) / gravity",
+      "formula": "(2 * initial_velocity * sin(radians(launch_angle))) / gravity",
       "unit": "s",
       "explanation": "Total time of flight without drag: T = 2v₀ sin(θ) / g"
     }

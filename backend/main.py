@@ -309,6 +309,20 @@ def generate_simulation(request: Request, req: ResolveRequest, db: Session = Dep
         logger.exception("Simulation generation failed for query: %s", req.query[:100])
         raise HTTPException(status_code=500, detail=f"Simulation generation failed: {str(e)}")
 
+class ValidateSpecRequest(BaseModel):
+    spec: Dict[str, Any]
+
+@app.post("/api/validate-spec")
+@limiter.limit("30/minute")
+def validate_spec(request: Request, req: ValidateSpecRequest, token=Depends(verify_token)):
+    """
+    Validate a Concept Spec JSON against the shared schema.
+    Returns any validation errors found.
+    """
+    from services.schema_validator import validate_concept_spec
+    errors = validate_concept_spec(req.spec)
+    return {"valid": len(errors) == 0, "errors": errors}
+
 from pydantic import Field
 
 class AdminConfigRequest(BaseModel):

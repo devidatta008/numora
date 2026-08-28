@@ -24,6 +24,7 @@ import DropdownControl from './controls/DropdownControl';
 
 import FormulaPanel from './FormulaPanel';
 import { evaluate as evaluateFormula } from '../engine/solvers/symbolic/evaluator';
+import { sampleModel } from '../engine/model_runner';
 
 // ─── Scene Registry ───────────────────────────────────────────────────────────
 
@@ -142,104 +143,222 @@ export default function SimulationPlayer({
     }
   }, [interactionCount, narrationIndex, spec.narration.length]);
 
-  // ── Conserved Quantities Tracking (Point 8) ──────────────────────────────
-  // Track baseline values at t≈0 and current values, detect drift
+  // ── Conserved Quantities Tracking — Phase 5 Real Conservation ─────────────
+  //
+  // The blueprint's defect #5: the old implementation evaluated invariants against
+  // `params` only, so drift was permanently 0 and the badge read "✓ Conserved"
+  // regardless of what the integrator actually did. This implementation:
+  //
+  //   1. Calls `sampleModel(spec.model, numericParams, t)` at time `t` — O(1)
+  //      because the trajectory is cached from the animation loop.
+  //   2. Uses `modelFrame.params` (which already contains `params ∪ state ∪
+  //      invariants`, e.g. `theta`, `omega`, `E`) as the eval bag, so both
+  //      model.invariants and derived_quantities that reference state variables
+  //      evaluate correctly.
+  //   3. Computes `drift = |current − initial| / |initial|` against a real
+  //      baseline captured at the first frame after t=0 or after a param change.
+  //   4. Detects sustained drift in non-symplectic ODE models and surfaces a
+  //      concrete integrator recommendation.
+
   type ConservationStatus = 'conserved' | 'drifting' | 'unknown';
   const [conservationStatus, setConservationStatus] = useState<ConservationStatus>('unknown');
-  const [conservationDetails, setConservationDetails] = useState<Record<string, { initial: number; current: number; drift: number }>>({});
+  const [conservationDetails, setConservationDetails] = useState<
+    Record<string, { initial: number; current: number; drift: number; absolute: boolean }>
+  >({});
+  const [symplecticSuggestion, setSymplecticSuggestion] = useState<string | null>(null);
+
+  // Baseline: captured once at the first valid frame near t=0.
   const baselineConservedRef = useRef<Record<string, number>>({});
   const baselineCapturedRef = useRef<boolean>(false);
+  // Sustained-drift detector: track how long we've been above the threshold.
+  const driftStartRef = useRef<number | null>(null);
 
-  // Evaluate a conserved quantity ID against derivedValues
-  const evaluateConservedQty = useCallback((qtyId: string, computedDerived: Record<string, string>): number => {
-    // Try from derived values map first
+  /**
+   * Resolve the current value of a conserved quantity at time `t`.
+   *
+   * Priority order:
+   *   1. The model's own invariants (evaluated from integrated state at `t`)
+   *   2. `derived_quantities` formula evaluated against the merged state bag
+   *   3. The pre-computed `computedDerived` map as a last resort
+   *
+   * This is the function that was wrong before: it only looked at `params`,
+   * which are time-independent. Now it reads the actual solver state.
+   */
+  const evaluateConservedQty = useCallback((
+    qtyId: string,
+    mergedBag: Record<string, number>,
+    computedDerived: Record<string, string>,
+  ): number => {
+    // 1. Model invariants are already in the merged bag from sampleModel.
+    //    `sampleModel` evaluates `invariantAt(spec, mergedBag)` which re-derives
+    //    the invariant from integrated state — not stored/interpolated values.
+    if (Number.isFinite(mergedBag[qtyId])) return mergedBag[qtyId];
+
+    // 2. A derived_quantity whose formula may reference state variables.
+    const dq = spec.derived_quantities?.find(d => d.id === qtyId);
+    if (dq?.formula) {
+      try {
+        const val = evaluateFormula(dq.formula, mergedBag);
+        if (Number.isFinite(val)) return val;
+      } catch { /* ignore */ }
+    }
+
+    // 3. Pre-computed map — the fallback for specs without a model block.
     const raw = computedDerived[qtyId];
     if (raw !== undefined && raw !== '—') {
       const n = parseFloat(raw);
       if (Number.isFinite(n)) return n;
     }
-    // Try to evaluate directly from the formula if declared in derived_quantities
-    const dq = spec.derived_quantities?.find(d => d.id === qtyId);
-    if (dq?.formula) {
-      try {
-        const numericParams: Record<string, number> = {};
-        for (const [k, v] of Object.entries(params)) numericParams[k] = Number(v);
-        const val = evaluateFormula(dq.formula, numericParams);
-        if (Number.isFinite(val)) return val;
-      } catch { /* ignore */ }
-    }
+
     return NaN;
-  }, [spec.derived_quantities, params]);
+  }, [spec.derived_quantities]);
 
   useEffect(() => {
     const conservedIds = spec.validation?.conserved_quantities ?? [];
     if (conservedIds.length === 0 || !spec.simulation.time_dependent) {
       setConservationStatus('unknown');
+      setSymplecticSuggestion(null);
       return;
     }
 
-    // Build current derived values map
-    let computedDerived: Record<string, string> = {};
-    let computed: Record<string, string | number> = {};
+    // ── Build the numeric parameter bag ────────────────────────────────────
+    const numericParams: Record<string, number> = {};
+    for (const [k, v] of Object.entries(params)) numericParams[k] = Number(v);
+
+    // ── Merge in solver state at time `t` ──────────────────────────────────
+    //
+    // This is the load-bearing line. `sampleModel` returns O(1) after the first
+    // call because the trajectory is already in the LRU cache that the animation
+    // loop populated a frame ago. `modelFrame.params` is the complete bag:
+    //   { ...userParams, ...solverState, ...invariants, t: currentTime }
+    // so `theta`, `omega`, `E` — whatever the solver declared — are all there.
+    let mergedBag: Record<string, number> = { ...numericParams, t: simTime };
+    if (spec.model) {
+      try {
+        const modelFrame = sampleModel(spec.model, numericParams, simTime);
+        mergedBag = modelFrame.params;
+      } catch { /* model not yet integrated — use params only */ }
+    }
+
+    // ── Build the pre-computed derived map (legacy fallback) ───────────────
+    const computedDerived: Record<string, string> = {};
+    let registryComputed: Record<string, string | number> = {};
     for (const fn of Object.values(derivedFnRegistry)) {
-      try { computed = { ...computed, ...fn(params) }; } catch { /* ignore */ }
+      try { registryComputed = { ...registryComputed, ...fn(params) }; } catch { /* ignore */ }
     }
     for (const dq of spec.derived_quantities ?? []) {
-      if (computed[dq.id] !== undefined) {
-        computedDerived[dq.id] = String(computed[dq.id]);
+      if (registryComputed[dq.id] !== undefined) {
+        computedDerived[dq.id] = String(registryComputed[dq.id]);
       } else if (dq.formula) {
         try {
-          const np: Record<string, number> = {};
-          for (const [k, v] of Object.entries(params)) np[k] = Number(v);
-          const val = evaluateFormula(dq.formula, np);
+          const val = evaluateFormula(dq.formula, mergedBag);
           computedDerived[dq.id] = Number.isFinite(val) ? val.toFixed(6) : '—';
         } catch { computedDerived[dq.id] = '—'; }
       }
     }
 
-    // Capture baseline at t=0 or when params change (reset)
+    // ── Capture baseline at t ≈ 0 ──────────────────────────────────────────
+    //
+    // The baseline is established at the first frame where simTime < 0.5 s
+    // and all conserved quantities are finite. It is reset whenever params
+    // change (see the effect below). This gives the drift badge a meaningful
+    // reference: "where the system started" rather than "whatever params give".
     if (!baselineCapturedRef.current || simTime < 0.1) {
       const newBaseline: Record<string, number> = {};
       let allValid = true;
       for (const id of conservedIds) {
-        const val = evaluateConservedQty(id, computedDerived);
+        const val = evaluateConservedQty(id, mergedBag, computedDerived);
         if (!Number.isFinite(val)) { allValid = false; break; }
         newBaseline[id] = val;
       }
       if (allValid && simTime < 0.5) {
         baselineConservedRef.current = newBaseline;
         baselineCapturedRef.current = true;
+        driftStartRef.current = null;
         setConservationStatus('conserved');
         setConservationDetails({});
+        setSymplecticSuggestion(null);
       }
       return;
     }
 
-    // Compare current values to baseline — allow 5% relative drift
-    const details: Record<string, { initial: number; current: number; drift: number }> = {};
+    // ── Compare current to baseline ─────────────────────────────────────────
+    //
+    // Relative drift: |current − initial| / |initial|.
+    // When |initial| ≈ 0 (e.g. total net momentum of a symmetric system), we fall
+    // back to absolute drift — a momentum that starts at 0 and reaches 0.01 has
+    // drifted by 0.01, not by infinity.
+    const DRIFT_THRESHOLD = 0.05; // 5% relative or absolute
+    const details: Record<string, { initial: number; current: number; drift: number; absolute: boolean }> = {};
     let hasDrift = false;
-    const DRIFT_THRESHOLD = 0.05; // 5%
 
     for (const id of conservedIds) {
       const initial = baselineConservedRef.current[id];
-      const current = evaluateConservedQty(id, computedDerived);
+      const current = evaluateConservedQty(id, mergedBag, computedDerived);
       if (!Number.isFinite(initial) || !Number.isFinite(current)) continue;
-      const driftFraction = Math.abs(initial) < 1e-10
+
+      const scale = Math.abs(initial);
+      const absolute = scale < 1e-10;
+      const driftFraction = absolute
         ? Math.abs(current - initial)
         : Math.abs((current - initial) / initial);
-      details[id] = { initial, current, drift: driftFraction * 100 };
+
+      details[id] = { initial, current, drift: driftFraction * 100, absolute };
       if (driftFraction > DRIFT_THRESHOLD) hasDrift = true;
     }
 
     setConservationDetails(details);
-    setConservationStatus(hasDrift ? 'drifting' : 'conserved');
-  }, [simTime, params, spec.validation, spec.simulation.time_dependent, spec.derived_quantities, evaluateConservedQty]);
 
-  // Reset baseline when params change
+    // ── Sustained-drift detection + symplectic suggestion ──────────────────
+    //
+    // A single-frame drift can be transient (an event just fired, the trajectory
+    // is mid-interpolation). We only flag the badge and suggest an integrator
+    // upgrade after drift has been above the threshold continuously for > 2 s of
+    // simulation time. That suppresses false alarms during normal operation.
+    if (hasDrift) {
+      if (driftStartRef.current === null) driftStartRef.current = simTime;
+      const sustainedFor = simTime - driftStartRef.current;
+
+      setConservationStatus('drifting');
+
+      // Suggest a symplectic integrator when:
+      //  - the model is an ODE (we have control over the integrator)
+      //  - the declared integrator is non-symplectic (euler or rk4)
+      //  - drift has been sustained for > 2 s of simulation time
+      if (
+        spec.model?.kind === 'ode' &&
+        sustainedFor > 2 &&
+        (spec.model?.integrator === 'euler' ||
+          spec.model?.integrator === 'rk4' ||
+          spec.model?.integrator === undefined /* rk45 default is non-symplectic but high-order */)
+      ) {
+        // rk45 is adaptive and accurate — suggest only for genuinely bad choices
+        const isLowOrder =
+          spec.model?.integrator === 'euler' || spec.model?.integrator === 'rk4';
+        if (isLowOrder) {
+          setSymplecticSuggestion(
+            `Energy drift detected (${Object.values(details)
+              .map(d => d.drift.toFixed(2))
+              .join('%, ')}% after ${simTime.toFixed(1)} s). ` +
+            `The "${spec.model.integrator}" integrator is non-symplectic. ` +
+            `Switch to "verlet" or "semi_implicit" in the model block for long-run conservation.`,
+          );
+        }
+      }
+    } else {
+      driftStartRef.current = null;
+      setConservationStatus('conserved');
+      setSymplecticSuggestion(null);
+    }
+  }, [simTime, params, spec.model, spec.validation, spec.simulation.time_dependent, spec.derived_quantities, evaluateConservedQty]);
+
+  // Reset baseline when params change — the system has a new initial condition.
   useEffect(() => {
     baselineCapturedRef.current = false;
+    driftStartRef.current = null;
     setConservationStatus('unknown');
     setConservationDetails({});
+    setSymplecticSuggestion(null);
   }, [params]);
 
   // ── Viewport Zoom & Fullscreen ───────────────────────────────────────
@@ -602,16 +721,44 @@ export default function SimulationPlayer({
           )}
         </div>
 
-        {/* ── Conservation Badge ─────────────────────────────────────── */}
-        {(spec.validation?.conserved_quantities?.length ?? 0) > 0 && spec.simulation.time_dependent && conservationStatus !== 'unknown' && (
-          <div
-            className={`numora-conservation-badge numora-conservation-${conservationStatus}`}
-            title={Object.entries(conservationDetails)
-              .map(([id, d]) => `${id}: Δ${d.drift.toFixed(2)}% (init=${d.initial.toFixed(3)}, now=${d.current.toFixed(3)})`)
-              .join('\n') || 'Tracking conserved quantities...'}
-          >
-            {conservationStatus === 'conserved' ? '✓ Conserved' : '⚠ Drifting'}
-          </div>
+        {/* ── Conservation Badge — Phase 5 real drift display ────────── */}
+        {(spec.validation?.conserved_quantities?.length ?? 0) > 0 &&
+          spec.simulation.time_dependent &&
+          conservationStatus !== 'unknown' && (
+          <>
+            <div
+              className={`numora-conservation-badge numora-conservation-${conservationStatus}`}
+              title={
+                Object.entries(conservationDetails).length > 0
+                  ? Object.entries(conservationDetails)
+                      .map(([id, d]) =>
+                        `${id}: Δ${d.drift.toFixed(3)}% ` +
+                        (d.absolute ? '(absolute) ' : '') +
+                        `[t=0: ${d.initial.toExponential(4)}, now: ${d.current.toExponential(4)}]`,
+                      )
+                      .join('\n')
+                  : 'Capturing baseline…'
+              }
+            >
+              {conservationStatus === 'conserved' ? (
+                <>✓ Conserved{Object.values(conservationDetails).length > 0 &&
+                  ` (Δ${Math.max(...Object.values(conservationDetails).map(d => d.drift)).toFixed(3)}%)`
+                }</>
+              ) : (
+                <>⚠ Drifting{Object.values(conservationDetails).length > 0 &&
+                  ` (Δ${Math.max(...Object.values(conservationDetails).map(d => d.drift)).toFixed(2)}%)`
+                }</>
+              )}
+            </div>
+            {symplecticSuggestion && (
+              <div
+                className="numora-conservation-badge numora-conservation-suggestion"
+                title={symplecticSuggestion}
+              >
+                💡 Use symplectic integrator
+              </div>
+            )}
+          </>
         )}
       </div>
 

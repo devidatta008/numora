@@ -13,7 +13,8 @@
  * Responsibilities:
  *  - Maps world-space coordinates → canvas pixel coordinates
  *  - Validates shapes before drawing (no NaN, no runaway counts)
- *  - Draws each shape kind: line, circle, path, rect, arc, text, heatmap
+ *  - Draws each shape kind: line, circle, path, rect, arc, text, heatmap,
+ *    polygon, ellipse, arrow, quad_bezier, image
  *  - Applies style properties (stroke, fill, lineWidth, alpha, etc.)
  */
 
@@ -163,6 +164,20 @@ function validateShape(shape: Shape): boolean {
       return shape.at.every(isFiniteCoord) && typeof shape.text === 'string';
     case 'heatmap':
       return shape.grid.length > 0 && shape.bounds.every(isFiniteCoord);
+    case 'polygon':
+      return shape.points.length >= 3 && shape.points.every(p => p.every(isFiniteCoord));
+    case 'ellipse':
+      return shape.center.every(isFiniteCoord) && isFiniteCoord(shape.rx) && isFiniteCoord(shape.ry)
+        && shape.rx >= 0 && shape.ry >= 0
+        && (shape.rotation === undefined || isFiniteCoord(shape.rotation));
+    case 'arrow':
+      return shape.from.every(isFiniteCoord) && shape.to.every(isFiniteCoord);
+    case 'quad_bezier':
+      return shape.from.every(isFiniteCoord) && shape.control.every(isFiniteCoord)
+        && shape.to.every(isFiniteCoord);
+    case 'image':
+      return typeof shape.src === 'string' && shape.src.length > 0
+        && shape.origin.every(isFiniteCoord) && shape.size.every(isFiniteCoord);
     default:
       return false;
   }
@@ -379,8 +394,175 @@ function drawHeatmap(
   }
 }
 
-// ─── Main Render Function ─────────────────────────────────────────────────────
+function drawPolygon(
+  ctx: CanvasRenderingContext2D,
+  shape: Extract<Shape, { kind: 'polygon' }>,
+  transform: Transform
+): void {
+  ctx.save();
+  applyStyle(ctx, shape.style);
+  ctx.beginPath();
+  const [x0, y0] = worldToCanvas(shape.points[0][0], shape.points[0][1], transform);
+  ctx.moveTo(x0, y0);
+  for (let i = 1; i < shape.points.length; i++) {
+    const [px, py] = worldToCanvas(shape.points[i][0], shape.points[i][1], transform);
+    ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  if (shape.style?.fill && shape.style.fill !== 'transparent') {
+    ctx.fill();
+  }
+  // An unfilled, unstroked polygon would be invisible, so stroke unless the
+  // caller explicitly asked for no outline.
+  if (shape.style?.stroke !== 'transparent') {
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
+function drawEllipse(
+  ctx: CanvasRenderingContext2D,
+  shape: Extract<Shape, { kind: 'ellipse' }>,
+  transform: Transform
+): void {
+  const [cx, cy] = worldToCanvas(shape.center[0], shape.center[1], transform);
+  const rx = worldToCanvasLength(shape.rx, transform, 'x');
+  const ry = worldToCanvasLength(shape.ry, transform, 'y');
+
+  ctx.save();
+  applyStyle(ctx, shape.style);
+  ctx.beginPath();
+  // Rotation is CCW in world space; canvas Y points down, so it negates.
+  ctx.ellipse(cx, cy, Math.max(rx, 0.5), Math.max(ry, 0.5), -(shape.rotation ?? 0), 0, Math.PI * 2);
+  if (shape.style?.fill && shape.style.fill !== 'transparent') {
+    ctx.fill();
+  }
+  if (shape.style?.stroke !== 'transparent') {
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const DEFAULT_ARROW_HEAD_LENGTH = 10;
+const DEFAULT_ARROW_HEAD_WIDTH = 7;
+
+function drawArrow(
+  ctx: CanvasRenderingContext2D,
+  shape: Extract<Shape, { kind: 'arrow' }>,
+  transform: Transform
+): void {
+  const [x1, y1] = worldToCanvas(shape.from[0], shape.from[1], transform);
+  const [x2, y2] = worldToCanvas(shape.to[0], shape.to[1], transform);
+
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+
+  ctx.save();
+  applyStyle(ctx, shape.style);
+
+  // A zero-length arrow has no direction, so there is no head to orient. Draw
+  // the degenerate dot rather than dividing by zero — a vector field sampled at
+  // a null point of the field hits this on every frame.
+  if (len < 1e-9) {
+    ctx.beginPath();
+    ctx.arc(x1, y1, Math.max(ctx.lineWidth, 1), 0, Math.PI * 2);
+    ctx.fillStyle = shape.style?.stroke ?? DEFAULT_STROKE;
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  const ux = dx / len;
+  const uy = dy / len;
+  // Head sized in pixels, but never longer than the arrow itself — otherwise a
+  // short arrow renders as a head pointing backwards past its own tail.
+  const head = Math.min(shape.headLength ?? DEFAULT_ARROW_HEAD_LENGTH, len * 0.9);
+  const halfWidth = ((shape.headWidth ?? DEFAULT_ARROW_HEAD_WIDTH) / 2)
+    * (head / (shape.headLength ?? DEFAULT_ARROW_HEAD_LENGTH));
+
+  // Shaft stops at the base of the head so a translucent head does not show the
+  // shaft through it.
+  const bx = x2 - ux * head;
+  const by = y2 - uy * head;
+
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(bx, by);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(bx - uy * halfWidth, by + ux * halfWidth);
+  ctx.lineTo(bx + uy * halfWidth, by - ux * halfWidth);
+  ctx.closePath();
+  ctx.fillStyle = shape.style?.fill && shape.style.fill !== 'transparent'
+    ? shape.style.fill
+    : (shape.style?.stroke ?? DEFAULT_STROKE);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawQuadBezier(
+  ctx: CanvasRenderingContext2D,
+  shape: Extract<Shape, { kind: 'quad_bezier' }>,
+  transform: Transform
+): void {
+  const [x1, y1] = worldToCanvas(shape.from[0], shape.from[1], transform);
+  const [cx, cy] = worldToCanvas(shape.control[0], shape.control[1], transform);
+  const [x2, y2] = worldToCanvas(shape.to[0], shape.to[1], transform);
+
+  ctx.save();
+  applyStyle(ctx, shape.style);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(cx, cy, x2, y2);
+  if (shape.style?.fill && shape.style.fill !== 'transparent') {
+    ctx.fill();
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Images decode asynchronously, and `renderFrame` is synchronous — it cannot
+ * await a load. So the first frame that references a `src` kicks off the load and
+ * skips the draw; every later frame finds a decoded image in this cache and
+ * draws it. In an animating player that costs one frame. In a static scene the
+ * caller must re-render on load, which is why `imageLoadCount` is exported: a
+ * host can poll it or a scene can trigger a repaint.
+ */
+const imageCache = new Map<string, HTMLImageElement>();
+let imageLoadCount = 0;
+
+function drawImageShape(
+  ctx: CanvasRenderingContext2D,
+  shape: Extract<Shape, { kind: 'image' }>,
+  transform: Transform
+): void {
+  if (typeof Image === 'undefined') return; // non-DOM environment
+
+  let img = imageCache.get(shape.src);
+  if (!img) {
+    img = new Image();
+    img.onload = () => { imageLoadCount++; };
+    img.src = shape.src;
+    imageCache.set(shape.src, img);
+  }
+  if (!img.complete || img.naturalWidth === 0) return;
+
+  // World origin is the bottom-left corner; canvas wants the top-left.
+  const [x, y] = worldToCanvas(shape.origin[0], shape.origin[1] + shape.size[1], transform);
+  const w = worldToCanvasLength(shape.size[0], transform, 'x');
+  const h = worldToCanvasLength(shape.size[1], transform, 'y');
+
+  ctx.save();
+  ctx.globalAlpha = shape.style?.globalAlpha ?? 1.0;
+  ctx.drawImage(img, x, y, w, h);
+  ctx.restore();
+}
+
+// ─── Main Render Function ─────────────────────────────────────────────────────
 /**
  * Render a FrameDescription onto a Canvas 2D context.
  *
@@ -410,8 +592,14 @@ export function renderFrame(
     console.warn(
       `[frameInterpreter] Shape count (${frame.shapes.length}) exceeds limit (${MAX_SHAPES_PER_FRAME}). Truncating.`
     );
-    frame.shapes = frame.shapes.slice(0, MAX_SHAPES_PER_FRAME);
   }
+  // Truncated locally, not by reassigning `frame.shapes`. A `FrameDescription`
+  // comes out of a scene module that is contractually pure, and callers cache and
+  // re-render it; mutating it here would make one frame that overshot the cap
+  // permanently clipped for every frame after it.
+  const drawable = frame.shapes.length > MAX_SHAPES_PER_FRAME
+    ? frame.shapes.slice(0, MAX_SHAPES_PER_FRAME)
+    : frame.shapes;
 
   // Clear canvas
   ctx.clearRect(0, 0, canvasWidth, canvasHeight);
@@ -426,10 +614,14 @@ export function renderFrame(
   const transform = computeTransform(frame.bounds, canvasWidth, canvasHeight, padding);
 
   // Draw each shape
-  for (const shape of frame.shapes) {
+  for (const shape of drawable) {
     if (!validateShape(shape)) {
-      // Silently skip invalid shapes (logged in dev)
-      if (import.meta.env.DEV) {
+      // Silently skip invalid shapes (logged in dev).
+      //
+      // `import.meta.env` is a Vite injection and is undefined outside a Vite
+      // build, so it is read defensively: a malformed shape must not be able to
+      // turn "skip this one" into a thrown TypeError that kills the whole frame.
+      if (typeof import.meta.env !== 'undefined' && import.meta.env.DEV) {
         console.warn('[frameInterpreter] Skipping invalid shape:', shape);
       }
       continue;
@@ -457,11 +649,29 @@ export function renderFrame(
       case 'heatmap':
         drawHeatmap(ctx, shape, transform);
         break;
+      case 'polygon':
+        drawPolygon(ctx, shape, transform);
+        break;
+      case 'ellipse':
+        drawEllipse(ctx, shape, transform);
+        break;
+      case 'arrow':
+        drawArrow(ctx, shape, transform);
+        break;
+      case 'quad_bezier':
+        drawQuadBezier(ctx, shape, transform);
+        break;
+      case 'image':
+        drawImageShape(ctx, shape, transform);
+        break;
     }
   }
 }
 
 // ─── Exports ──────────────────────────────────────────────────────────────────
 
-export { wavelengthToColor, computeTransform, worldToCanvas, worldToCanvasLength };
+export { wavelengthToColor, computeTransform, worldToCanvas, worldToCanvasLength, validateShape };
+export { MAX_SHAPES_PER_FRAME, HEATMAP_COLORMAPS };
+/** How many `image` shapes have finished decoding — a repaint trigger for static scenes. */
+export const imageLoads = () => imageLoadCount;
 export type { Transform };
