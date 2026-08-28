@@ -361,7 +361,7 @@ function App() {
               setParamOverrides({});
               setSelectedId(id);
             }}
-            onSearchQuery={() => setIsSpotlightOpen(true)}
+            onSearchQuery={(query) => executeQuery(query)}
           />
         )}
       </main>
