@@ -637,7 +637,9 @@ def _validate_and_fix(spec: Dict[str, Any]) -> Dict[str, Any]:
                         del element["variables"][formula_var]
     
     # Ensure governing_equations have valid LaTeX (basic check)
-    for eq in spec.get("governing_equations", []):
+    for i, eq in enumerate(spec.get("governing_equations", [])):
+        if "name" not in eq:
+            eq["name"] = f"Equation {i+1}"
         if "latex" in eq:
             # Fix common LaTeX issues
             eq["latex"] = eq["latex"].replace("\\\\\\\\", "\\\\")
