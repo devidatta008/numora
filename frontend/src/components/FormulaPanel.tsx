@@ -33,7 +33,7 @@ export default function FormulaPanel({ spec, derivedValues }: FormulaPanelProps)
               </div>
               <div className="numora-formula-result">
                 {/* We render the evaluated result */}
-                <KaTeXBlock math={`${dq.symbol} = ${displayVal} \\text{ ${dq.unit}}`} />
+                <KaTeXBlock math={`${dq.symbol || dq.id} = ${displayVal} ${dq.unit ? `\\text{ ${dq.unit}}` : ''}`} />
               </div>
               <p className="numora-formula-explanation">{dq.explanation}</p>
             </div>
