@@ -19,6 +19,7 @@ import { AuthScreen } from '@/components/ui/auth-screen';
 import { StaticPage } from '@/components/ui/static-page';
 import { AdminPage } from '@/components/ui/admin-page';
 import { SpotlightSearch } from '@/components/ui/SpotlightSearch';
+import { AILoadingState } from '@/components/ui/AILoadingState';
 import { useUser, UserButton, useAuth } from '@clerk/clerk-react';
 
 import { ydseScene, computeYDSEDerived } from './scenes/ydse_scene';
@@ -320,10 +321,7 @@ function App() {
       {/* ── Main Body ────────────────────────────────────────────────────────── */}
       <main className="napp-main-hub">
         {isLoading && !isSimActive ? (
-          <div className="napp-state">
-            <div className="napp-spinner" />
-            <p className="napp-state-text">Physics Engine synthesizing simulation...</p>
-          </div>
+          <AILoadingState />
         ) : error ? (
           <div className="napp-state napp-state-error">
             <div className="napp-error-icon">⚠</div>
@@ -346,10 +344,7 @@ function App() {
         ) : isSimActive ? (
           <div className="napp-player-wrap">
             {isLoading ? (
-              <div className="napp-state">
-                <div className="napp-spinner" />
-                <p className="napp-state-text">Loading simulation spec...</p>
-              </div>
+              <AILoadingState />
             ) : currentSpec ? (
               <SimulationPlayer spec={currentSpec} initialParams={paramOverrides} />
             ) : null}
