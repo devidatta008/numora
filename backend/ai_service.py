@@ -636,6 +636,28 @@ def _validate_and_fix(spec: Dict[str, Any]) -> Dict[str, Any]:
                         # Remove invalid reference
                         del element["variables"][formula_var]
     
+    # Ensure required list and object fields exist to pass schema validation
+    for key in ["variables", "derived_quantities", "governing_equations", "controls", "narration"]:
+        if key not in spec:
+            spec[key] = []
+            
+    if "validation" not in spec:
+        spec["validation"] = {}
+
+    # Ensure model state is strictly an array of strings
+    if "model" in spec and "state" in spec["model"]:
+        clean_state = []
+        for s in spec["model"]["state"]:
+            if isinstance(s, str):
+                clean_state.append(s)
+            elif isinstance(s, dict) and "name" in s:
+                clean_state.append(str(s["name"]))
+            elif isinstance(s, dict) and "id" in s:
+                clean_state.append(str(s["id"]))
+            else:
+                clean_state.append(str(s))
+        spec["model"]["state"] = clean_state
+    
     # Ensure governing_equations have valid LaTeX (basic check)
     for i, eq in enumerate(spec.get("governing_equations", [])):
         if "name" not in eq:
